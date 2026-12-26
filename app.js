@@ -18,9 +18,9 @@ const pat = () => grp().patterns.find(p => p.id === pid) || grp().patterns[0];
 const key = e => e.pad + ":" + e.tick + ":" + (e.note ?? 60);
 const G = () => +$("grid").value;
 const PR = createPianoRoll({
-  el: $("pr"), BAR, key, sel, getPat: () => pat(), getPad: id => grp().pads.find(x => x.id === id),
+  el: $("pr"), BAR, key, sel, getPat: () => pat(), baseNote: pd => baseNote(pd), getPad: id => grp().pads.find(x => x.id === id),
   snapDefault: () => G(), send: events => send(events), status: (m, e) => status(m, e), pickSample: id => { pad = id; openPicker(); },
-  audition: (id, vel, semis) => { const sl = padSlot(id); if (!sl) return; PV.init(); (PV.has(sl) ? Promise.resolve() : loadSlots([sl])).then(() => PV.play(sl, vel, 0, null, semis)).catch(() => {}); },
+  audition: (id, vel, semis) => { const sl = padSlot(id); if (!sl) return; PV.init(); (PV.has(sl) ? Promise.resolve() : loadSlots([sl])).then(() => PV.play(sl, vel, 0, null, semis - ((padInfoOf(id).root ?? 60) - 60), padInfoOf(id))).catch(() => {}); },
   getPitchOn: () => localStorage.getItem("pbwoy.pitch") !== "0", setPitchOn: v => { localStorage.setItem("pbwoy.pitch", v ? "1" : "0"); PV.pitchOn = v; },
   onSelect: () => drawProps(), onClose: () => { $("gridwrap").hidden = false; render(); },
 });
@@ -42,7 +42,7 @@ function render() {
   $("dev").className = "badge" + (d.state === "disconnected" || d.state === "error" ? " err" : " ok");
   if (d.state === "disconnected" && p.source && p.source.kind === "demo") { $("dev").textContent = "Demo mode · no EP-40"; $("dev").className = "badge demo"; }
   $("dev").dataset.tip = "Connection to the EP-40 over USB ({usb} port). Chrome or Edge only; close other apps that hold the EP-40 MIDI ports.\nPort: " + (d.port || "-") + (d.writes_enabled ? "" : " · writing off") + (p.source && p.source.kind === "device" ? ` · project ${p.source.slot} read from the device` : " · not based on a device project");
-  $("wtest").hidden = d.writes_enabled || d.state === "disconnected"; $("connect").hidden = !["disconnected", "error"].includes(d.state);
+  $("wtest").hidden = d.writes_enabled || d.state === "disconnected"; $("connect").hidden = !["disconnected", "error"].includes(d.state); $("disconnect").hidden = !["connected", "read-only"].includes(d.state);
   const slots = $("slot"); if (!slots.options.length) for (let i = 1; i <= 9; i++) slots.add(new Option(String(i).padStart(2, "0"), i));
   slots.value = p.slot;
   if (document.activeElement !== $("bpm")) $("bpm").value = p.tempo;
@@ -133,14 +133,14 @@ function drawProps() {
   if (!es.length) { I.innerHTML = ""; I.hidden = true; return; }
   I.hidden = false;
   const e0 = es[0], pd = grp().pads.find(x => x.id === e0.pad) || {}, many = es.length > 1;
-  const same = f => es.every(e => (e[f] ?? 60) === (e0[f] ?? 60)), n0 = e0.note ?? 60, st = n0 - 60;
+  const same = f => es.every(e => (e[f] ?? 60) === (e0[f] ?? 60)), n0 = e0.note ?? 60, base = baseNote(pd), st = n0 - base;
   const bar = Math.floor(e0.tick / BAR) + 1, beat = Math.floor((e0.tick % BAR) / PPQ) + 1, stepIn = ((e0.tick % PPQ) / 24) + 1;
   I.innerHTML = `<div class="ih">Note${many ? "s" : ""}</div>
   <div class="nm2">${many ? es.length + " notes selected" : esc(pd.label || "")}</div>
   ${many ? "" : `<div class="r2"><span class="lb">When</span><span class="ctl"><span class="txt">Bar ${bar} · beat ${beat}${stepIn > 1.001 ? " +" + +(stepIn - 1).toFixed(2) + " st." : ""}</span></span></div>
   <div class="r2"><span class="lb">Nudge</span><span class="ctl"><button id="nl" class="sq" data-tip="Move one tick earlier (1/96 of a beat)">◀</button><button id="nr" class="sq" data-tip="Move one tick later">▶</button><span class="sub">1 tick</span></span></div>`}
   <div class="r2"><span class="lb">Pitch</span><span class="ctl"><button id="pm" class="sq" data-tip="One semitone down">−</button><span class="big" id="pname">${same("note") ? noteName(n0) : "mixed"}</span><button id="pp" class="sq" data-tip="One semitone up">+</button></span></div>
-  <div class="r2"><span class="lb"></span><span class="ctl"><input id="pnum" type="number" min="0" max="127" value="${n0}" data-tip="MIDI note 0-127. 60 (C4) = the sample's original pitch."><span class="sub">${st === 0 ? "original" : (st > 0 ? "+" : "") + st + " st"}</span></span></div>
+  <div class="r2"><span class="lb"></span><span class="ctl"><input id="pnum" type="number" min="0" max="127" value="${n0}" data-tip="MIDI note 0-127. ${base} (${noteName(base)}) = the sample's original pitch on this pad."><span class="sub">${st === 0 ? "original" : (st > 0 ? "+" : "") + st + " st"}${st === 0 ? "" : ' <button id="porig" class="sq" data-tip="Back to the sample\'s original pitch">↺</button>'}</span></span></div>
   <div class="r2"><span class="lb">Velocity</span><span class="ctl"><input id="velnum" type="number" min="1" max="127" value="${e0.vel}"><span class="sub">1-127</span></span></div>
   <input id="vel" class="vsl" type="range" min="1" max="127" value="${e0.vel}">
   <div class="r2"><span class="lb">Length</span><span class="ctl"><input id="dur" type="number" min="0.25" step="0.25" value="${+(e0.dur / 24).toFixed(2)}"><span class="sub">steps</span></span></div>
@@ -149,12 +149,13 @@ function drawProps() {
   const upd = f => wrap(async () => { const nk = [], evs = pat().events.map(e => { if (!sel.has(key(e))) return e; const n = f({ ...e }); nk.push(key(n)); return n; }); sel.clear(); nk.forEach(k => sel.add(k)); await send(evs); })();   // the key contains the pitch, so re-select under the new key
   const setNote = n => upd(e => (e.note = Math.max(0, Math.min(127, Math.trunc(n))), e));
   $("pm").onclick = () => setNote(n0 - 1); $("pp").onclick = () => setNote(n0 + 1);
+  if ($("porig")) $("porig").onclick = () => setNote(base);
   $("pnum").onchange = () => setNote(+$("pnum").value || 60);
   const setVel = v => upd(e => (e.vel = Math.max(1, Math.min(127, Math.trunc(v) || 1)), e));
   $("vel").oninput = () => { $("velnum").value = $("vel").value; }; $("vel").onchange = () => setVel(+$("vel").value); $("velnum").onchange = () => setVel(+$("velnum").value);
   $("dur").onchange = () => upd(e => (e.dur = Math.max(1, Math.round((+$("dur").value || 0.5) * 24)), e));
   if ($("nl")) { $("nl").onclick = () => nudge(-1); $("nr").onclick = () => nudge(1); }
-  $("lis").onclick = () => { const sl = padSlot(e0.pad); if (!sl) return; PV.init(); (PV.has(sl) ? Promise.resolve() : loadSlots([sl])).then(() => PV.play(sl, e0.vel, 0, null, n0 - 60)).catch(x => status(x.message, true)); };
+  $("lis").onclick = () => { const sl = padSlot(e0.pad); if (!sl) return; PV.init(); (PV.has(sl) ? Promise.resolve() : loadSlots([sl])).then(() => PV.play(sl, e0.vel, 0, null, n0 - (padInfoOf(e0.pad).root ?? 60), padInfoOf(e0.pad))).catch(x => status(x.message, true)); };
   $("cp").onclick = copy; $("ps").onclick = paste; $("dl").onclick = del;
 }
 function nudge(d) { const mx = pat().bars * BAR - 1, nk = []; const evs = pat().events.map(e => { if (!sel.has(key(e))) return e; const n = { ...e, tick: Math.max(0, Math.min(mx, e.tick + d)) }; nk.push(key(n)); return n; }); sel.clear(); nk.forEach(k => sel.add(k)); wrap(() => send(evs))(); }
@@ -230,6 +231,11 @@ $("wtest").onclick = wrap(async () => {
   if (!confirm("Enable writing to the EP-40?\n\nYour edits stay in the app until you press Sync. Before every write PatternBwoy reads the slot and keeps a backup in the browser, writes, reloads the project on the device and reads it back to verify.\n\nDo not unplug the EP-40 while the badge says 'writing'.")) return;
   await api("POST", "/api/enable-writes"); status("Writing enabled"); await refreshState();
 });
+$("disconnect").onclick = async () => {
+  $("devmenu").hidden = true; autoBlock = "manual";
+  try { await api("POST", "/api/device/disconnect"); await refreshState(); status("Disconnected from the EP-40. Your project stays open; press Connect EP-40 to return."); }
+  catch (e) { status(e.message, true); }
+};
 $("connect").onclick = () => { autoBlock = ""; return tryConnect(true); };
 
 // ---- sync badge polling ----
@@ -275,8 +281,13 @@ requestAnimationFrame(animate);
 
 // ---- sample picker ----
 let pickPoll = null;
+// the EP-40's own sample categories (by slot number)
+const CATS = [["Kicks", 1, 99], ["Snares", 100, 199], ["Cymbals", 200, 299], ["Perc", 300, 399], ["Bass", 400, 499], ["Leads", 500, 599], ["Skanks", 600, 699], ["Vox & FX", 700, 799], ["Loops", 800, 899], ["User", 900, 999], ["Demo", 9000, 9999]];
+const catOf = slot => CATS.findIndex(c => slot >= c[1] && slot <= c[2]);
+let smpCat = -1;   // -1 = all
 function openPicker() {
   const cur = grp().pads.find(x => x.id === pad) || grp().pads[0];
+  smpCat = cur && cur.sound_id ? catOf(cur.sound_id) : -1;   // open on the category of the sample already on this pad
   $("smp-target").textContent = " → " + g + " " + cur.label; $("smp").showModal(); wrap(loadSamples)();
 }
 let SAVED = new Set();
@@ -284,9 +295,17 @@ async function loadSamples() {
   SAVED = new Set(await cachedSlots());
   const demoLib = S && S.project.source && S.project.source.kind === "demo"; $("smp-refresh").hidden = demoLib;
   $("smp-dlinfo").textContent = demoLib ? "Demo sounds built into the app. Connect an EP-40 to use the samples stored on it." : `${SAVED.size} of ${LIBN || "?"} saved on this computer (● = saved) — mirrored from the EP-40 automatically`;
-  const r = await api("GET", "/api/samples?q=" + encodeURIComponent($("smp-q").value));
+  const r = await api("GET", "/api/samples?all=1&q=" + encodeURIComponent($("smp-q").value));
+  const counts = r.items.reduce((a, s) => (a[catOf(s.slot)] = (a[catOf(s.slot)] || 0) + 1, a), {});
+  if (smpCat >= 0 && !counts[smpCat] && !$("smp-q").value) smpCat = -1;
+  const cb = $("smp-cats"); cb.innerHTML = "";
+  [[-1, "All", r.items.length], ...CATS.map((c, i) => [i, c[0], counts[i] || 0]).filter(x => x[2] || x[0] === smpCat)].forEach(([i, nm, n]) => {
+    const b = document.createElement("button"); b.textContent = `${nm} ${n}`; b.className = i === smpCat ? "on" : ""; b.dataset.tip = i < 0 ? "Show every sample" : `Slots ${CATS[i][1]}-${CATS[i][2]}`;
+    b.onclick = () => { smpCat = i; wrap(loadSamples)(); }; cb.appendChild(b);
+  });
+  if (smpCat >= 0) r.items = r.items.filter(s => catOf(s.slot) === smpCat);
   const pr = r.progress;
-  $("smp-info").textContent = pr.running ? `Reading library… ${pr.done}/${pr.total}` : r.count ? `${r.count} samples in library` + (pr.error ? " · " + pr.error : "") : "Library not loaded yet" + (pr.error ? " · " + pr.error : "");
+  $("smp-info").textContent = pr.running ? `Reading library… ${pr.done}/${pr.total}` : r.count ? `${r.count} samples in library` + (smpCat >= 0 ? ` · ${r.items.length} in ${CATS[smpCat][0]}` : "") + (pr.error ? " · " + pr.error : "") : "Library not loaded yet" + (pr.error ? " · " + pr.error : "");
   const L = $("smp-list"); L.innerHTML = "";
   const curPad = grp().pads.find(x => x.id === pad); const curSlot = curPad ? curPad.sound_id : -1;
   for (const s of r.items) {
@@ -468,6 +487,7 @@ function padMenu(x, y, pd) {
   popMenu(x, y, [
     { label: `Clear this pad's notes in this pattern  (${n1})`, off: !n1, run: () => doClear("pad") },
     { label: `Clear this pad's notes in all patterns of group ${g}  (${nAll})`, off: !nAll, run: () => doClear("padall") },
+    { label: `Set notes to the sample's original pitch (note ${baseNote(pd)})  - this pattern`, off: !n1 || baseNote(pd) === undefined, run: () => doClear("padroot") },
     "-",
     { label: "Remove the sample from this pad", off: pd.empty, bad: true, run: () => doClear("smp_pad") },
   ]);
@@ -483,6 +503,7 @@ async function doClear(kind) {
   const ops = []; let scope;
   const add = (gk, p, evs) => { if (!p.opaque && p.events.length !== evs.length) ops.push({ type: "replace_events", group: gk, pattern: p.id, events: evs }); };
   if (kind === "pad") add(g, pat(), pat().events.filter(e => e.pad !== pad));
+  else if (kind === "padroot") { const b = baseNote(grp().pads.find(x => x.id === pad)), p = pat(), evs = p.events.map(e => e.pad === pad ? { ...e, note: b } : e); if (evs.some((e, i) => e.note !== p.events[i].note)) ops.push({ type: "replace_events", group: g, pattern: p.id, events: evs }); sel.clear(); }
   else if (kind === "pattern") add(g, pat(), []);
   else if (kind === "padall") grp().patterns.forEach(p => add(g, p, p.events.filter(e => e.pad !== pad)));
   else if (kind === "group") grp().patterns.forEach(p => add(g, p, []));
@@ -500,13 +521,18 @@ const padSlotG = (gk, id) => {   // slot a pad will have: AI proposal first, the
   if (op) return op.slot; const pd = S.project.groups[gk].pads.find(x => x.id === id); return pd && !pd.empty ? pd.sound_id : 0;
 };
 const padSlot = id => padSlotG(g, id);
+// how the EP-40 plays this pad: its own volume/release/play mode (the preview follows the device, not the sample defaults)
+function padPlayInfo(pd, slot) {
+  const pl = (pd && pd.play) || {}, m = pd && pd.mode;
+  return { slot, amp: pl.amp, release: pl.release, root: pl.root ?? 60, gate: m === "key" || m === "legato", loop: m === "loop", pitched: m === "key" || m === "legato" };
+}
 const pvMode = () => $("pvmode").value;
 function pvLayers() {
   const keys = pvMode() === "all" ? Object.keys(S.project.groups) : [g];
   return keys.map(gk => {
     const gr = S.project.groups[gk], p = gk === g ? pat() : (gr.patterns.find(x => x.id === (selPid[gk] || 1)) || gr.patterns[0]);
     return { events: gk === g ? curEvents() : p.events, loop: p.bars * BAR,
-      padInfo: id => { const slot = padSlotG(gk, id); if (!slot) return null; const pd = gr.pads.find(x => x.id === id); return { slot, cut: pd && (pd.mode === "key" || pd.mode === "legato") }; } };
+      padInfo: id => { const slot = padSlotG(gk, id); if (!slot) return null; const pd = gr.pads.find(x => x.id === id); return padPlayInfo(pd, slot); } };
   });
 }
 const curEvents = () => { const pe = proposal ? proposalEvents() : null; return pe || pat().events; };
@@ -518,6 +544,8 @@ async function loadSlots(slots) {
   }
   status(fail ? "Some samples could not be loaded: " + fail : "", !!fail);
 }
+const baseNote = pd => (pd && (pd.mode === "key" || pd.mode === "legato") && pd.play && Number.isFinite(pd.play.root)) ? pd.play.root : 60;   // note at which the pad plays its sample unchanged
+const padInfoOf = id => padPlayInfo(grp().pads.find(x => x.id === id), padSlot(id));
 async function auditionPad(id, btn) { const slot = padSlot(id); if (slot) return auditionSlot(slot, btn); }
 async function auditionSlot(slot, btn) {
   PV.init(); btn && btn.classList.add("busy");

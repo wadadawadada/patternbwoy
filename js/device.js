@@ -24,6 +24,16 @@ export class Device {
     if (!this.inp || !this.out) { this.state = "disconnected"; throw new EPError("EP-40 not found. Plug it in via USB (no other app may hold its MIDI ports)."); }
     return this.info();
   }
+  // Detach from the EP-40. Waits for any running FILE session to finish first, so nothing is cut off mid-transfer.
+  async disconnect() {
+    if (this.state !== "connected" && this.state !== "read-only") { this.inp = this.out = this.access = null; this.state = "disconnected"; this.fault = ""; return; }
+    await this.session("disconnect", async () => {
+      if (this.inp) this.inp.onmidimessage = null;
+      if (this.access) this.access.onstatechange = null;
+      this.inp = null; this.out = null; this.access = null; this.pending = null;
+      this.state = "disconnected"; this.fault = "";
+    });
+  }
   _pick() {
     const find = ports => [...ports.values()].find(p => /ep-?40|riddim/i.test(p.name || ""));
     const i = find(this.access.inputs), o = find(this.access.outputs);

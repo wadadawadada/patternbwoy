@@ -30,15 +30,21 @@ export class Preview {
     this.loading.set(slot, p); p.finally(() => this.loading.delete(slot)).catch(() => {});
     return p;
   }
-  play(slot, vel = 100, when = 0, durSec = null, semis = 0) {
-    if (!this.pitchOn) semis = 0;   // pitch of a note is NOT confirmed on the EP-40 for samples, so by default the preview ignores it
+  // o (optional, per pad): {amp 0-200 (pad volume), gate (loop/key/legato: stop after durSec), loop, release 0-255, pitched}
+  play(slot, vel = 100, when = 0, durSec = null, semis = 0, o = {}) {
+    if (!this.pitchOn || !o.pitched) semis = 0;   // only chromatic pads (key/legato) follow the note's pitch
     const b = this.buffers.get(slot); if (!b) return false;
     const ctx = this.init(), src = ctx.createBufferSource(), g = ctx.createGain();
-    src.buffer = b.buf; g.gain.value = Math.pow(Math.max(1, vel) / 127, 1.4) * Math.min(2, b.amp) * 0.9;
+    src.buffer = b.buf; g.gain.value = (Math.max(1, vel) / 127) * Math.min(2, (o.amp ?? (b.amp * 100)) / 100) * 0.9;
     src.connect(g); g.connect(ctx.destination);
     const rate = semis ? Math.pow(2, semis / 12) : 1; src.playbackRate.value = rate;
-    const off = b.start / b.sr, len = (b.end - b.start) / b.sr;   // length is in sample time (not affected by playbackRate)
-    src.start(when || ctx.currentTime, off, durSec ? Math.min(len, durSec * rate) : len);
+    const off = b.start / b.sr, len = (b.end - b.start) / b.sr, t0 = when || ctx.currentTime;
+    if (o.loop) { src.loop = true; src.loopStart = off; src.loopEnd = off + len; }
+    if (durSec && (o.gate || o.loop)) {   // note-off: fade out over the pad's release time
+      const rel = Math.max(0.005, Math.pow((o.release ?? 255) / 255, 2) * 1.5), tOff = t0 + durSec;
+      g.gain.setValueAtTime(g.gain.value, tOff); g.gain.linearRampToValueAtTime(0, tOff + rel);
+      src.start(t0, off, o.loop ? undefined : Math.min(len, (durSec + rel) * rate)); src.stop(tOff + rel + 0.02);
+    } else src.start(t0, off, len);
     return true;
   }
   // opts: events() -> [{pad,tick,dur,vel}], padInfo(pad) -> {slot, cut}|null, tempo() -> bpm, loop() -> ticks, onMissing(slot)
@@ -62,7 +68,7 @@ export class Preview {
         const at = k * loop + e.tick; if (at < a || at >= b) continue;
         const info = L.padInfo(e.pad); if (!info) continue;
         if (!this.buffers.has(info.slot)) { o.onMissing && o.onMissing(info.slot); continue; }
-        this.play(info.slot, e.vel, this.baseTime + (at - this.baseTick) / this.rate, info.cut ? (e.dur / this.rate) : null, (e.note ?? 60) - 60);
+        this.play(info.slot, e.vel, this.baseTime + (at - this.baseTick) / this.rate, e.dur / this.rate, (e.note ?? 60) - (info.root ?? 60), info);
       }
     }
     this.sched = b;

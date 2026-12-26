@@ -219,3 +219,7 @@ dialog.aiw textarea{width:100%;box-sizing:border-box}
 .gi .gmore{display:flex;align-items:center;justify-content:center;width:30px;border:2px solid var(--dark);background:var(--beige)}
 .gi .gmore svg{fill:currentColor}
 .badge.demo{background:var(--beige);color:var(--dark-2);border-color:var(--dark-2)}
+
+#smp-cats{margin:4px 0}#smp-cats button.on{background:var(--accent);color:#fff;border-color:var(--dark)}
+.smp-ed{color:var(--mute);font-size:12px;margin:2px 0 4px}.smp-ed a,.menulink{color:var(--dark);font-weight:700}
+#devmenu a.menulink{display:block;padding:6px 10px;text-decoration:none;cursor:pointer}#devmenu a.menulink:hover{background:var(--accent);color:#fff}

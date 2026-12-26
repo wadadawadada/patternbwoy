@@ -45,6 +45,7 @@ export function createPianoRoll(o) {
   const evs = () => work || o.getPat().events;
   const mine = () => evs().filter(e => e.pad === padId);
   const nt = e => e.note ?? 60;
+  const baseN = () => { const pd = o.getPad(padId) || {}; return o.baseNote ? o.baseNote(pd) : 60; };
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || undefined;
 
   function layout() {
@@ -69,12 +70,12 @@ export function createPianoRoll(o) {
     // keys
     for (let n = hi; n >= lo; n--) {
       const y = (hi - n) * ROWH, blk = BLACK.has(n % 12);
-      kx.fillStyle = n === 60 ? "#f3d4bd" : blk ? "#27443a" : "#f4efe2"; kx.fillRect(0, y, KEYW, ROWH);
+      kx.fillStyle = n === baseN() ? "#f3d4bd" : blk ? "#27443a" : "#f4efe2"; kx.fillRect(0, y, KEYW, ROWH);
       kx.fillStyle = "#b8ae98"; kx.fillRect(0, y + ROWH - 1, KEYW, 1);
-      if (n % 12 === 0 || n === 60 || !blk && ROWH >= 14) { kx.fillStyle = blk ? "#e6dfd0" : n === 60 ? accent : "#7a735f"; kx.font = (n % 12 === 0 || n === 60 ? "700 " : "") + "10px system-ui"; kx.textBaseline = "middle"; kx.fillText(noteName(n) + (n === 60 ? " orig." : ""), 6, y + ROWH / 2); }
+      if (n % 12 === 0 || n === baseN() || !blk && ROWH >= 14) { kx.fillStyle = blk ? "#e6dfd0" : n === baseN() ? accent : "#7a735f"; kx.font = (n % 12 === 0 || n === baseN() ? "700 " : "") + "10px system-ui"; kx.textBaseline = "middle"; kx.fillText(noteName(n) + (n === baseN() ? " orig." : ""), 6, y + ROWH / 2); }
     }
     // roll background
-    for (let n = hi; n >= lo; n--) { const y = (hi - n) * ROWH; rx.fillStyle = n === 60 ? "#efdccb" : BLACK.has(n % 12) ? "#dcd3c0" : "#e8e1d2"; rx.fillRect(0, y, W, ROWH); rx.fillStyle = "#cdc3ad"; rx.fillRect(0, y + ROWH - 1, W, 1); }
+    for (let n = hi; n >= lo; n--) { const y = (hi - n) * ROWH; rx.fillStyle = n === baseN() ? "#efdccb" : BLACK.has(n % 12) ? "#dcd3c0" : "#e8e1d2"; rx.fillRect(0, y, W, ROWH); rx.fillStyle = "#cdc3ad"; rx.fillRect(0, y + ROWH - 1, W, 1); }
     for (let t = 0; t <= mt; t += sp) { const x = Math.round(t * ppt) + .5; const bar = t % o.BAR === 0, beat = t % 96 === 0; if (!bar && !beat && sp * ppt < 7) continue; rx.fillStyle = bar ? dark : beat ? "#8c8470" : "#cbc2ac"; rx.fillRect(x - .5, 0, bar ? 2 : 1, H); }
     // velocity lane background
     vx.fillStyle = "#e8e1d2"; vx.fillRect(0, 0, W, VELH);

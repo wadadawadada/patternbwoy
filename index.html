@@ -33,6 +33,7 @@
   <span id="devwrap2"><span id="dev" class="badge" data-tip="Connection to the EP-40 over USB ({usb} port). Chrome or Edge only; close other apps that use the EP-40 MIDI ports.">EP-40 …</span><button id="devbtn" data-tip="EP-40 menu: connect, reload, sample library, writing, hints, guide.">▾</button>
     <div id="devmenu" hidden>
       <button id="connect" hidden data-tip="Connect the EP-40 via USB-C ({usb}) and allow MIDI + SysEx in the browser prompt.">Connect EP-40</button>
+      <button id="disconnect" hidden data-tip="Detach from the EP-40. Your project stays open and editable; press Connect EP-40 to come back.">Disconnect from EP-40</button>
       <button id="reload" data-tip="Read the project again from the EP-40. Edits not yet sent are discarded.">Reload project from EP-40</button>
       <button id="libbtn" data-tip="Read the sample names from the EP-40, pick samples, save them on this computer.">Sample library…</button>
       <button id="wtest" hidden data-tip="Allow writing to the EP-40. A backup of the slot is kept in the browser before every write and the result is read back to verify.">Enable writing…</button>
@@ -42,6 +43,7 @@
       <label data-tip="Send edits to the EP-40 about a second after you stop editing (not recommended while you compose)."><input type="checkbox" id="autosync"> auto-sync</label>
       <label data-tip="PatternBwoy always keeps the last 8 backups of the slot inside the browser. Tick this to also save a .tar file into Downloads before every sync."><input type="checkbox" id="dlbk"> also download a backup file at each sync</label>
       <button id="bkbtn" data-tip="Save the most recent pre-sync backup of the project as a .tar file.">Download last backup</button>
+      <a id="sedit" class="menulink" href="https://teenage.engineering/apps/ep-sample-tool" target="_blank" rel="noopener" data-tip="Teenage Engineering's browser tool to record, trim and upload samples to the EP-40.">Sample editor (EP Sample Tool) ↗</a>
       <button id="tipsbtn" data-tip="Show or hide hover hints.">Hints: off</button>
       <button id="helpbtn" data-tip="The EP-40 drawing, which button does what, system codes.">Device guide</button>
     </div>
@@ -65,6 +67,8 @@
 
 <dialog id="smp"><div class="row"><b>Assign sample</b><span id="smp-target"></span><span style="flex:1"></span><button id="smp-none" data-tip="Take the sample off this pad (the pad becomes empty and its notes in this group's patterns are removed).">No sample</button><button id="smp-close">Close</button></div>
 <div class="row"><input id="smp-q" placeholder="Search name or slot" autocomplete="off" style="flex:1"><button id="smp-refresh" data-tip="Compare with the EP-40 now: new or changed samples are downloaded, removed ones are forgotten.">Refresh from EP-40</button></div>
+<div id="smp-cats" class="chips"></div>
+<div class="smp-ed">Need your own sounds? Record, trim and upload them with Teenage Engineering's <a href="https://teenage.engineering/apps/ep-sample-tool" target="_blank" rel="noopener">EP Sample Tool ↗</a> (browser sample editor), then press "Refresh from EP-40".</div>
 <div id="smp-dlinfo" style="color:var(--mute);margin:2px 0"></div>
 <div id="smp-info" style="color:var(--mute);margin:4px 0"></div><div id="smp-list"></div></dialog>
 

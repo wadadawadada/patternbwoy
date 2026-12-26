@@ -53,10 +53,12 @@ function patternOf(proj, g, p) {
   if (!pat) throw err("invalid_input", `unknown pattern ${g}${p}`);
   return [grp, pat];
 }
+// a chromatic pad (key/legato) plays the sample at its original pitch when the note equals the sample's root note
+const defNote = pd => (pd && (pd.mode === "key" || pd.mode === "legato") && pd.play && Number.isFinite(pd.play.root)) ? pd.play.root : 60;
 function validateEvents(grp, pat, events) {
   const existing = new Set(pat.events.map(e => e.pad + ":" + e.tick)), max = pat.bars * BAR, out = [];
   for (const e of events) {
-    const ev = { pad: Math.trunc(e.pad), tick: Math.trunc(e.tick), dur: Math.trunc(e.dur), vel: Math.trunc(e.vel), note: Math.trunc(e.note ?? 60), flag: Math.trunc(e.flag ?? 0) };
+    const ev = { pad: Math.trunc(e.pad), tick: Math.trunc(e.tick), dur: Math.trunc(e.dur), vel: Math.trunc(e.vel), note: Math.trunc(e.note ?? defNote(grp.pads.find(p => p.id === Math.trunc(e.pad)))), flag: Math.trunc(e.flag ?? 0) };
     if ([ev.pad, ev.tick, ev.dur, ev.vel].some(Number.isNaN)) throw err("invalid_input", "malformed event");
     const pd = grp.pads.find(p => p.id === ev.pad);
     if (!pd || (pd.empty && !existing.has(ev.pad + ":" + ev.tick))) throw err("invalid_input", `pad ${ev.pad} not in group`);
@@ -81,6 +83,7 @@ export function applyOps(proj, ops, scope) {
       const smp = SAMPLES[Math.trunc(op.slot)]; if (!smp) throw err("invalid_input", "sample not in library cache; load the library first");
       const pad = proj.groups[g].pads.find(x => x.id === Math.trunc(op.pad)); if (!pad) throw err("invalid_input", "unknown pad");
       Object.assign(pad, { sound_id: smp.slot, empty: false, label: `p${String(pad.id + 1).padStart(2, "0")} ${smp.name}`,
+        play: { amp: smp.amp ?? 100, release: smp.release ?? 255, timemode: { off: 0, bpm: 1, bar: 2 }[String(smp.timemode ?? "off")] ?? 0, root: smp.root ?? 60, bpm: smp.bpm || 0 }, mode: smp.playmode === "key" ? "key" : smp.playmode === "legato" ? "legato" : smp.playmode === "loop" ? "loop" : "one-shot",
         assign: Object.fromEntries(["start", "end", "bpm", "amp", "release", "timemode", "playmode", "root"].map(k => [k, smp[k]])) });
       continue;
     }
@@ -298,6 +301,7 @@ export async function api(method, url, body) {
     const trial = clone(STORE.project); const sc = { kind: "pattern", group: body.scope.group, pattern: body.scope.pattern }; sc.kind = "group"; applyOps(trial, plan.ops, sc); plan.scope = sc; return plan;
   }
   if (path === "/api/demo/load") { loadDemo(); return snapshot(); }
+  if (path === "/api/device/disconnect") { await DEVICE.disconnect(); return snapshot(); }
   if (path === "/api/device/refresh") return refreshFromDevice();
   if ((m = /^\/api\/device\/read\/(\d+)$/.exec(path))) return loadSlot(+m[1], u.searchParams.get("discard") === "true");
   if ((m = /^\/api\/projects\/(\d+)$/.exec(path))) { const s = +m[1]; return s === STORE.project.slot ? snapshot() : loadSlot(s, false); }

@@ -61,6 +61,7 @@ Errors in the answer are explained in a way you can paste back to the AI.
 ### Your library, mirrored
 On connect, PatternBwoy reads the names of all samples on the device and keeps their audio cached in the browser
 (IndexedDB), so you can browse, audition and assign them offline. Only new or changed samples are downloaded after that.
+The picker has the EP-40's own category tabs (Kicks, Snares, Cymbals, Perc, Bass, Leads, Skanks, Vox & FX, Loops, User) plus a search box, and a link to the [EP Sample Tool](https://teenage.engineering/apps/ep-sample-tool) for making your own sounds. The EP-40 menu has **Disconnect from EP-40**: your project stays open and editable offline.
 
 <img src="docs/screenshots/sample-picker.png" alt="Sample picker" width="620">
 
@@ -158,6 +159,7 @@ Projects live on the device as a TAR under file id `3000 + (project − 1) × 10
 
 - Protocol and file-format groundwork: **epsysex** by Kevin Morrill (MIT) — see [NOTICE.md](NOTICE.md).
 - Device drawing and EP-40 are by **Teenage Engineering**; this project is an unofficial community tool and is not affiliated with them.
+- Need your own sounds? Record, trim and upload them with Teenage Engineering's [EP Sample Tool](https://teenage.engineering/apps/ep-sample-tool) (linked from the sample picker and the EP-40 menu); PatternBwoy picks them up on the next refresh.
 - Font: Ranchers (OFL) via Google Fonts.
 
 ## Disclaimer

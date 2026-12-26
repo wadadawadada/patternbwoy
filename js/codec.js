@@ -38,11 +38,15 @@ export async function decodeProject(tar, slot, sampleNames = {}) {
     const g = GROUPS[gi], G = g.toUpperCase(), pads = [];
     for (let n = 1; n <= 12; n++) {
       const rec = mp[`pads/${g}/p${String(n).padStart(2, "0")}`];
-      let sid = 0, mode = 0, chan = 0;
-      if (rec && rec.length >= 24) { sid = dv(rec).getUint16(1, true); chan = rec[3]; mode = rec[23]; }
+      let sid = 0, mode = 0, chan = 0, play = null;
+      if (rec && rec.length >= 24) {
+        sid = dv(rec).getUint16(1, true); chan = rec[3]; mode = rec[23];
+        // the pad's OWN settings (what the device plays with); they can differ from the sample's defaults
+        if (rec.length >= 29) play = { amp: rec[16], release: rec[20], timemode: rec[21], root: rec[24], bpm: dv(rec).getFloat32(12, true) };
+      }
       const nm = sampleNames[sid], p2 = String(n).padStart(2, "0");
       const label = sid === 0 ? `p${p2} (empty)` : sid >= 1000 ? `p${p2} synth ${sid - 999}` : `p${p2} ${nm || "#" + sid + (haveNames ? " (no sample)" : "")}`;
-      pads.push({ id: n - 1, label, sound_id: sid, mode: PLAYMODE[mode] ?? String(mode), note: 36 + gi * 12 + NOTE_OFFSET[n], empty: sid === 0, channel: chan });
+      pads.push({ id: n - 1, label, sound_id: sid, mode: PLAYMODE[mode] ?? String(mode), play, note: 36 + gi * 12 + NOTE_OFFSET[n], empty: sid === 0, channel: chan });
     }
     const pats = {};
     for (const [name, payload] of Object.entries(mp)) {
