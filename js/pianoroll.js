@@ -13,17 +13,20 @@ export function createPianoRoll(o) {
       <button class="prback" data-tip="Back to the step grid (Esc)">← Grid</button>
       <span class="prname"></span>
       <span class="prtools">
-        <button data-tool="select" data-tip="Select tool (V): drag on empty space to select several notes, drag notes to move them, drag the right edge to change length. Ctrl+drag = copy. Double-click empty space adds a note.">↖ Select</button>
-        <button data-tool="draw" data-tip="Draw tool (B): click on empty space to add a note, drag it to place it.">✎ Draw</button>
-        <button data-tool="erase" data-tip="Erase tool (E): click a note, or drag across several notes, to delete them.">⌫ Erase</button>
-        <button data-tool="cut" data-tip="Cut tool (C): click on a note to split it in two at that point.">✂ Cut</button>
+        <button data-tool="select" data-tip="Select tool (V): drag on empty space to select several notes, drag notes to move them, drag the right edge to change length. Ctrl+drag = copy. Double-click empty space adds a note.">Select</button>
+        <button data-tool="draw" data-tip="Draw tool (B): click on empty space to add a note, drag it to place it.">Draw</button>
+        <button data-tool="erase" data-tip="Erase tool (E): click a note, or drag across several notes, to delete them.">Erase</button>
+        <button data-tool="cut" data-tip="Cut tool (C): click on a note to split it in two at that point.">Cut</button>
+        <button class="prpan" aria-pressed="false">Scroll</button>
       </span>
-      <button class="prpan" aria-pressed="false">✋ Scroll</button>
+      <button class="prsettings" aria-expanded="false" aria-controls="pr-options">Options</button>
+      <div id="pr-options" class="pr-options">
       <button class="prsmp" data-tip="Choose another sample for this pad">Sample…</button>
       <span class="grow"></span>
       <label class="prpitch" data-tip="Play notes at their pitch in the preview (note 60 = C4 = original sample pitch). Off = every note at the original pitch."><input type="checkbox" class="prpon"> Hear pitch</label>
       <label>Snap <select class="prsnap"><option value="96">1/4</option><option value="48">1/8</option><option value="24" selected>1/16</option><option value="12">1/32</option><option value="1">free</option></select></label>
       <span class="prz"><button class="prZm" data-tip="Zoom out (Ctrl + mouse wheel)">−</button><button class="prZp" data-tip="Zoom in">+</button></span>
+      </div>
     </div>
     <div class="prscroll"><div class="prinner">
       <canvas class="prkeys"></canvas><canvas class="prroll"></canvas>
@@ -61,6 +64,12 @@ export function createPianoRoll(o) {
 
   let pointer = null;
   const pan = $q(".prpan");
+  const settings = $q(".prsettings");
+  const showSettings = open => {
+    settings.setAttribute("aria-expanded", String(open));
+    el.classList.toggle("pr-options-open", open);
+  };
+  settings.onclick = () => showSettings(settings.getAttribute("aria-expanded") !== "true");
   const setPan = enabled => {
     pan.setAttribute("aria-pressed", String(enabled));
     scroll.classList.toggle("pan", enabled);
@@ -68,7 +77,7 @@ export function createPianoRoll(o) {
   pan.onclick = () => setPan(pan.getAttribute("aria-pressed") !== "true");
   function setTool(t) {
     setPan(false);
-    tool = t; el.querySelectorAll(".prtools button").forEach(b => b.classList.toggle("on", b.dataset.tool === t));
+    tool = t; el.querySelectorAll(".prtools button[data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === t));
     rollC.style.cursor = { select: "default", draw: "crosshair", erase: "cell", cut: "col-resize" }[t]; $q(".prhint").innerHTML = HINTS[t] + " · click a key on the left to hear it · velocity: drag a bar in the bottom lane";
   }
   function draw() {
@@ -217,7 +226,7 @@ export function createPianoRoll(o) {
   $q(".prZp").onclick = () => { zoom = clamp(zoom * 1.4, 1, 12); draw(); }; $q(".prZm").onclick = () => { zoom = clamp(zoom / 1.4, 1, 12); draw(); };
   $q(".prback").onclick = () => api.close(); $q(".prsmp").onclick = () => o.pickSample(padId);
   snapSel.onchange = draw;
-  el.querySelectorAll(".prtools button").forEach(b => { b.onclick = () => setTool(b.dataset.tool); }); setTool("draw");
+  el.querySelectorAll(".prtools button[data-tool]").forEach(b => { b.onclick = () => setTool(b.dataset.tool); }); setTool("draw");
   const pon = $q(".prpon"); pon.checked = !!o.getPitchOn(); pon.onchange = () => { o.setPitchOn(pon.checked); draw(); };
   document.addEventListener("keydown", ev => {
     if (padId === null || document.querySelector("dialog[open]") || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
@@ -229,7 +238,7 @@ export function createPianoRoll(o) {
 
   const api = {
     isOpen: () => padId !== null, pad: () => padId,
-    open(id) { padId = id; zoom = 1; centered = false; work = null; st = null; snapSel.value = String([96, 48, 24, 12, 1].includes(o.snapDefault()) ? o.snapDefault() : 24); el.hidden = false; draw(); },
+    open(id) { showSettings(false); padId = id; zoom = 1; centered = false; work = null; st = null; snapSel.value = String([96, 48, 24, 12, 1].includes(o.snapDefault()) ? o.snapDefault() : 24); el.hidden = false; draw(); },
     close() { padId = null; work = null; st = null; el.hidden = true; ph.style.display = "none"; o.onClose(); },
     draw, cursor: () => cursor,
     setPlayhead(tick) { if (padId === null) return; if (tick === null) { ph.style.display = "none"; return; } ph.style.display = "block"; ph.style.left = (KEYW + tick * ppt) + "px"; },

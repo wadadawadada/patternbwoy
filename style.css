@@ -223,3 +223,11 @@ dialog.aiw textarea{width:100%;box-sizing:border-box}
 #smp-cats{margin:4px 0}#smp-cats button.on{background:var(--accent);color:#fff;border-color:var(--dark)}
 .smp-ed{color:var(--mute);font-size:12px;margin:2px 0 4px}.smp-ed a,.menulink{color:var(--dark);font-weight:700}
 #devmenu a.menulink{display:block;padding:6px 10px;text-decoration:none;cursor:pointer}#devmenu a.menulink:hover{background:var(--accent);color:#fff}
+
+/* UI marks drawn in CSS so the platform cannot substitute emoji glyphs. */
+.play-icon, .note-icon, .chevron { display: inline-block; vertical-align: middle; }
+.play-icon { width: 0; height: 0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; border-left: 8px solid currentColor; }
+.note-icon { width: 7px; height: 10px; position: relative; border-right: 2px solid currentColor; }
+.note-icon::before { content: ""; position: absolute; width: 7px; height: 4px; background: currentColor; border-radius: 50%; left: 0; bottom: -1px; }
+.note-icon::after { content: ""; position: absolute; width: 4px; border-top: 2px solid currentColor; right: -5px; top: 0; transform: rotate(25deg); }
+.chevron { width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
