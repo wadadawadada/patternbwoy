@@ -14,7 +14,7 @@ No install. No backend. No API key.
 ![Live](https://img.shields.io/badge/demo-GitHub%20Pages-e8692c)
 ![License](https://img.shields.io/badge/license-MIT-e8692c)
 ![No backend](https://img.shields.io/badge/backend-none-1d3a2d)
-![Browser](https://img.shields.io/badge/Chrome%20%7C%20Edge-WebMIDI-1d3a2d)
+![MIDI](https://img.shields.io/badge/USB-Web%20MIDI%20%2B%20native-1d3a2d)
 
 <img src="docs/screenshots/overview.png" alt="PatternBwoy at a glance: groups, patterns, step grid, piano roll button, PLAY, note inspector, Sync and the EP-40 menu" width="900">
 
@@ -90,16 +90,43 @@ show key combinations with icons cropped from the drawing.
 ## Getting started
 
 ### 1 · Just look around
-Open **<https://wadadawadada.github.io/patternbwoy/>** in Chrome or Edge. The demo project is loaded; nothing is sent anywhere.
+Open **<https://wadadawadada.github.io/patternbwoy/>**. The editor and demo work on desktop, tablets and phones in either orientation. On a touch screen, swipe to scroll the step grid, tap an empty step to add a note, and tap a note then **Edit selected notes** to adjust or delete it. Use **♪** to open the piano roll and **Scroll** to move around before selecting a tool.
 
 ### 2 · Connect your EP-40
 1. Plug the EP-40 in with USB-C and switch it on. **Close any other app** that holds its MIDI ports (DAWs, other editors).
-2. Open the app (Chrome / Edge — WebMIDI with SysEx is required) and press **Connect**. Allow the MIDI + SysEx permission.
+2. Use a connection method from the table below and press **Connect EP-40** in the EP-40 menu. For Web MIDI, allow MIDI + SysEx.
    Only **one** PatternBwoy tab may talk to the device at a time.
 3. The project and the sample library are read. Press **Enable writing** once to allow Sync.
 4. Edit, listen, then press **Sync to EP-40**. On the device, press **PLAY**.
 
 Firmware: developed and tested against **EP-40 firmware 2.6.1**.
+
+| Platform | USB connection |
+|---|---|
+| macOS, Linux, Windows | Open the site in desktop Chrome, Edge or Firefox with Web MIDI and SysEx enabled. |
+| Safari on macOS, or a desktop browser without Web MIDI | Run the [local MIDI helper](#desktop-midi-helper) and open its local address in the browser. |
+| Android | Try Chrome with an Android device that supports USB host mode and a data-capable cable or OTG adapter. Connecting requires Web MIDI with SysEx and the EP-40 ports to be visible to Chrome. |
+| iPhone and iPad | Build the [PatternBwoy iOS app](#iphone-and-ipad-app) to connect through CoreMIDI. Safari can open the editor and demo. |
+
+#### Desktop MIDI helper
+
+With Python 3.10 or later, from the repository root:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install python-rtmidi
+.venv/bin/python native/midi-helper.py
+```
+
+On Windows use `.venv\Scripts\python.exe` for the last two commands. On Linux the helper uses the system MIDI backend.
+Open the address printed by the helper, normally `http://127.0.0.1:8751/?midi-helper`. The helper binds to loopback and accepts MIDI requests from the editor on that address. Keep its terminal open while using the device. Browser drafts and backups are stored separately for each origin, including the hosted editor and the local helper.
+
+#### iPhone and iPad app
+
+On a Mac with Xcode and XcodeGen, run `cd native/apple && xcodegen generate` and open `PatternBwoy.xcodeproj`.
+Choose your signing team and a bundle identifier available to you, then build and run on an iPhone or iPad with iOS/iPadOS 16 or later. Connect the EP-40 with a USB data cable or a suitable adapter, then open the EP-40 menu.
+The app loads the HTTPS editor from GitHub Pages and needs the updated editor to be deployed there for CoreMIDI support. The source project is included for signing and testing on your own device.
+
 
 ### Keys and mouse
 

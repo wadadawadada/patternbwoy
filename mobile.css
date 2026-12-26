@@ -1,0 +1,73 @@
+#note-toggle, .prpan { display: none; }
+.prroll, .prvel { touch-action: none; }
+.prscroll.pan canvas { touch-action: auto; }
+
+@media (pointer: coarse), (max-width: 700px) {
+  body {
+    height: auto;
+    min-height: 100dvh;
+    border-width: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  header, footer { padding: 8px; gap: 6px; }
+  header::before { flex-basis: 100%; font-size: 22px; }
+  header .sep, header .grow, #props, .prhint { display: none; }
+  header button, header select, header input, #pats button, .prbar button,
+  .prbar select, dialog button, .popmenu button { min-height: 42px; }
+  input:not([type="checkbox"]):not([type="range"]), select, textarea { font-size: 16px; }
+  header label { gap: 4px; }
+  #steps { padding: 4px 8px; }
+  #steps > * { min-height: 36px; }
+  main { flex-direction: column; }
+  #side { width: auto; border: 0; overflow: visible; }
+  #side nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 6px 8px; }
+  .gi > button:first-child { padding: 0 5px; }
+  #note-toggle:not([hidden]), .prpan { display: block; }
+  #note-toggle { min-height: 42px; margin: 0 8px 6px; }
+  #note-toggle[aria-expanded="false"] + #insp { display: none; }
+  #insp button.sq { min-width: 42px; min-height: 42px; }
+  #insp .ctl { flex-wrap: wrap; }
+  section { padding: 6px 8px; }
+  #gridwrap, #pr { flex: none; height: clamp(225px, 52dvh, 590px); }
+  #gridwrap, .prscroll { overscroll-behavior: contain; }
+  .lbl { padding: 0 3px; }
+  .lbl .ico { display: none; }
+  .lbl .nm { flex: 1; min-width: 0; }
+  .lbl .pl, .lbl .prb, .lbl .x { width: 30px; height: 40px; margin: 0; }
+  .lbl .x { font-size: 0; }
+  .lbl .x::after { content: "⋯"; font-size: 16px; }
+  #grid-el > .hd:first-of-type, #grid-el > .hd:nth-child(2) { left: 0; z-index: 4; }
+  .prbar { flex-wrap: wrap; gap: 4px; }
+  .prbar .grow { display: none; }
+  .prname { flex: 1; min-width: 4ch; overflow-wrap: anywhere; }
+  .prtools { order: 2; margin-left: 2px; }
+  .prtools button { padding: 4px 6px; }
+  .prpan[aria-pressed="true"] { background: var(--accent); color: white; }
+  #pr { height: clamp(340px, 66dvh, 690px); }
+  dialog, dialog.wide, dialog.aiw { max-width: calc(100% - 16px); max-height: 92dvh; overflow: auto; }
+  dialog .row > * { min-width: 0; }
+  #devmenu { position: fixed; inset: auto max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) auto; max-width: calc(100% - 16px); max-height: 82dvh; overflow: auto; }
+  #devmenu label, #devmenu a { min-height: 42px; }
+  .popmenu { min-width: min(260px, calc(100% - 12px)); max-width: calc(100% - 12px); max-height: 90dvh; overflow: auto; }
+  #help .row, #helpbody { flex-wrap: wrap; }
+  #howto { min-width: min(245px, 100%); }
+}
+
+@media (max-width: 540px) {
+  #side nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .patclr { margin-left: 0; }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  #gridwrap { height: max(215px, 61dvh); }
+  #pr { height: max(300px, 78dvh); }
+}
+
+@media (pointer: coarse), (max-width: 700px) {
+  .lbl .x { visibility: visible; }
+  .guide { display: block; max-height: none; }
+  #devwrap { width: min(340px, 100%); margin: 0 auto; }
+  #howto { max-height: none; }
+}
