@@ -40,6 +40,7 @@ function render() {
   const p = S.project, d = DEV;
   $("dev").textContent = `EP-40 · ${d.state === "read-only" || d.writes_enabled ? "connected" : d.state}`;
   $("dev").className = "badge" + (d.state === "disconnected" || d.state === "error" ? " err" : " ok");
+  if (d.state === "disconnected" && p.source && p.source.kind === "demo") { $("dev").textContent = "Demo mode · no EP-40"; $("dev").className = "badge demo"; }
   $("dev").dataset.tip = "Connection to the EP-40 over USB ({usb} port). Chrome or Edge only; close other apps that hold the EP-40 MIDI ports.\nPort: " + (d.port || "-") + (d.writes_enabled ? "" : " · writing off") + (p.source && p.source.kind === "device" ? ` · project ${p.source.slot} read from the device` : " · not based on a device project");
   $("wtest").hidden = d.writes_enabled || d.state === "disconnected"; $("connect").hidden = !["disconnected", "error"].includes(d.state);
   const slots = $("slot"); if (!slots.options.length) for (let i = 1; i <= 9; i++) slots.add(new Option(String(i).padStart(2, "0"), i));
@@ -335,6 +336,7 @@ function renderSteps() {
     [LIBN > 0, LIBN ? `2 Sample library (${LIBN})` : "2 Load sample library", "Read the names of the samples on the EP-40 once, so you can pick them by name and let an AI choose sounds.", () => { $("smp").showModal(); wrap(loadSamples)(); startBackground(true); }],
     [!!DEV.writes_enabled, DEV.writes_enabled ? "3 Writing enabled" : "3 Enable writing", "Allow Sync to write to the EP-40 (a backup is kept in the browser before each write).", () => $("wtest").click()],
   ];
+  if (!on && S && S.project.source && S.project.source.kind === "demo") { st.length = 0; st.push([true, "Demo project · built-in sounds", "A small dub project with synthesized sounds so you can try everything. Nothing here touches a device.", () => {}], [false, "Connect your EP-40", "Plug in the EP-40 with USB-C ({usb}) and press Connect: your project and sample library replace the demo.", () => $("connect").click()]); }
   if (!on && S && S.project.source && S.project.source.kind !== "demo") st.push([false, "▶ Try the demo", "Load a small demo project with built-in sounds - no EP-40 needed.", async () => { await api("POST", "/api/demo/load"); await refreshState(); }]);
   const el = $("steps"); if (on && LIBN > 0 && DEV.writes_enabled) { el.innerHTML = ""; el.dataset.sig = ""; return; }
   const sig = JSON.stringify(st.map(x => x.slice(0, 3)));

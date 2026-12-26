@@ -218,3 +218,4 @@ dialog.aiw textarea{width:100%;box-sizing:border-box}
 .gi .gai .st{font-size:13px}
 .gi .gmore{display:flex;align-items:center;justify-content:center;width:30px;border:2px solid var(--dark);background:var(--beige)}
 .gi .gmore svg{fill:currentColor}
+.badge.demo{background:var(--beige);color:var(--dark-2);border-color:var(--dark-2)}

@@ -16,7 +16,9 @@ No install. No backend. No API key.
 ![No backend](https://img.shields.io/badge/backend-none-1d3a2d)
 ![Browser](https://img.shields.io/badge/Chrome%20%7C%20Edge-WebMIDI-1d3a2d)
 
-<img src="docs/screenshots/editor.png" alt="PatternBwoy: step grid with the note inspector" width="900">
+<img src="docs/screenshots/overview.png" alt="PatternBwoy at a glance: groups, patterns, step grid, piano roll button, PLAY, note inspector, Sync and the EP-40 menu" width="900">
+
+<sub>The numbered tour above is the demo project that opens automatically - no EP-40 needed.</sub>
 
 </div>
 
