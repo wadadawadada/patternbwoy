@@ -1,0 +1,13 @@
+{
+  "name": "patternbwoy",
+  "version": "1.0.0",
+  "description": "Browser app to build, hear and sync patterns for the Teenage Engineering EP-40 Riddim (WebMIDI, no backend).",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "engines": { "node": ">=18" }
+}
