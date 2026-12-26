@@ -181,7 +181,8 @@ async function send(events, label = "manual edit") {
 function cellDown(e, p, c) {
   if (proposal) return;
   if (grp().pads.find(x => x.id === p).empty && !pat().events.some(x => x.pad === p)) { status("Empty pad: assign a sample first (Sample… button)", true); return; }
-  if (pat().opaque) { status("This pattern could not be decoded and is read-only", true); return; }
+  if (pat().opaque) { const hx = pat().raw_hex || ""; try { navigator.clipboard.writeText(`${g.toUpperCase()}${pat().id} ${hx.length / 2} bytes: ${hx}`); } catch {}
+    status(`Pattern ${g}${pat().id} is read-only: ${pat().reason || ((S.project.source.warnings || []).find(w => w.startsWith(String(g).toUpperCase() + String(pat().id).padStart(2, "0"))) || "unknown format")} - its raw bytes were copied to the clipboard (${(pat().raw_hex || "").length / 2} bytes)`, true); return; }
   const Gt = G(), lo = c * Gt, hi = lo + Gt;
   const ev = pat().events.filter(x => x.pad === p && x.tick >= lo && x.tick < hi);
   pad = p;

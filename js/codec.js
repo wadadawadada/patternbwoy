@@ -12,14 +12,16 @@ export function parsePattern(p) {
   if (p.length < 4) throw new Error("short pattern");
   let hdr, count, kind;
   if (p[0] === 1) { if (p.length < 6) throw new Error("short 6-byte header"); hdr = 6; count = dv(p).getUint16(4, true); kind = "ep40-6"; }
+  else if (p[0] === 2) { if (p.length < 6) throw new Error("short 6-byte header"); hdr = 6; count = dv(p).getUint16(4, true); kind = "ep40-7"; }   // seen on patterns made on the device: 7-byte records (no flag byte)
   else if (p[0] === 0) { hdr = 4; count = p[2]; kind = "ep-4"; }
   else throw new Error("unknown header byte0=" + p[0]);
-  if (p.length !== hdr + 8 * count) throw new Error(`size ${p.length} != header ${hdr} + 8*${count}`);
+  const rs = kind === "ep40-7" ? 7 : 8;
+  if (p.length !== hdr + rs * count) throw new Error(`size ${p.length} != header ${hdr} + ${rs}*${count}`);
   const events = [], automation = [], d = dv(p);
   for (let i = 0; i < count; i++) {
-    const o = hdr + 8 * i, padb = p[o + 2];
-    if (padb % 8 === 0 && padb / 8 < 12) events.push({ pad: padb / 8, tick: d.getUint16(o, true), dur: d.getUint16(o + 5, true), vel: p[o + 4], note: p[o + 3], flag: p[o + 7] });
-    else automation.push(hex(p.subarray(o, o + 8)));
+    const o = hdr + rs * i, padb = p[o + 2];
+    if (padb % 8 === 0 && padb / 8 < 12) events.push({ pad: padb / 8, tick: d.getUint16(o, true), dur: d.getUint16(o + 5, true), vel: p[o + 4], note: p[o + 3], flag: rs === 8 ? p[o + 7] : 0 });
+    else automation.push(hex(p.subarray(o, o + rs)));
   }
   return { bars: p[1], events, automation, header_kind: kind, raw_hex: hex(p) };
 }
@@ -52,8 +54,12 @@ export async function decodeProject(tar, slot, sampleNames = {}) {
     for (const [name, payload] of Object.entries(mp)) {
       if (name.startsWith("patterns/" + g) && /^\d+$/.test(name.slice(10))) {
         const pid = parseInt(name.slice(10), 10);
-        try { pats[pid] = { id: pid, ...parsePattern(payload), opaque: false }; }
-        catch (e) { warnings.push(`${G}${String(pid).padStart(2, "0")}: ${e.message} (kept opaque, not editable)`); pats[pid] = { id: pid, bars: payload[1] || 1, events: [], automation: [], opaque: true, raw_hex: hex(payload) }; }
+        try {
+          const v = parsePattern(payload);
+          pats[pid] = { id: pid, ...v, opaque: false };
+        }
+        catch (e) {
+          warnings.push(`${G}${String(pid).padStart(2, "0")}: ${e.message} (kept opaque, not editable)`); pats[pid] = { id: pid, bars: payload[1] || 1, events: [], automation: [], opaque: true, reason: `${e.message}; ${payload.length} bytes, starts ${hex(payload.slice(0, 12))}`, raw_hex: hex(payload) }; }
       }
     }
     const top = Math.max(4, ...Object.keys(pats).map(Number)), patterns = [];
@@ -76,10 +82,11 @@ export function encodePatternMember(pat, kind) {
   recs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);   // stable: same tick -> automation first
   const bars = Math.max(1, Math.min(99, Math.trunc(pat.bars))), n = recs.length;
   let head;
-  if (kind === "ep40-6") head = [1, bars, 0xFF, 0xFF, n & 0xFF, n >> 8];
+  if (kind === "ep40-6" || kind === "ep40-7") head = [kind === "ep40-7" ? 2 : 1, bars, 0xFF, 0xFF, n & 0xFF, n >> 8];
   else { if (n > 255) throw new Error("pattern has more than 255 records"); head = [0, bars, n, 0]; }
-  const out = new Uint8Array(head.length + 8 * n); out.set(head, 0);
-  recs.forEach((r, i) => out.set(r[3], head.length + 8 * i));
+  const rs = kind === "ep40-7" ? 7 : 8;   // type 2 records have no flag byte
+  const out = new Uint8Array(head.length + rs * n); out.set(head, 0);
+  recs.forEach((r, i) => out.set(r[3].subarray(0, rs), head.length + rs * i));
   return out;
 }
 
@@ -119,7 +126,7 @@ export function buildTar(baseTar, project, onto) {
       if (pat.opaque || pat.raw_hex !== null && pat.raw_hex !== undefined) continue;
       const name = `patterns/${g}${String(pat.id).padStart(2, "0")}`, old = payloads[name];
       if (!old && !pat.events.length && !(pat.automation || []).length) continue;
-      const kind = old ? (old[0] === 1 ? "ep40-6" : "ep-4") : defKind;
+      const kind = old ? (old[0] === 1 ? "ep40-6" : old[0] === 2 ? "ep40-7" : "ep-4") : defKind;
       const nw = encodePatternMember(pat, kind);
       if (!bytesEq(old, nw)) { const spec = { name, type: "0", payload: nw }; if (old) repl[name] = spec; else adds.push(spec); changed.push(name); }
     }
@@ -138,7 +145,7 @@ export function semanticEqual(a, b) {
   for (const G of "ABCD") {
     const ga = a.groups[G], gb = b.groups[G];
     for (let i = 0; i < ga.pads.length; i++) if (ga.pads[i].sound_id !== gb.pads[i].sound_id) return `pad ${G}${i + 1} sound ${ga.pads[i].sound_id} != ${gb.pads[i].sound_id}`;
-    const f = g => Object.fromEntries(g.patterns.filter(p => p.events.length || (p.automation || []).length).map(p => [p.id, p]));
+    const f = g => Object.fromEntries(g.patterns.filter(p => !p.opaque && (p.events.length || (p.automation || []).length)).map(p => [p.id, p]));
     const pa = f(ga), pb = f(gb);
     if (Object.keys(pa).sort().join() !== Object.keys(pb).sort().join()) return `${G}: pattern sets differ`;
     for (const i in pa) {

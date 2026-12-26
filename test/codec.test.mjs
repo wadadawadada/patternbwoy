@@ -34,3 +34,10 @@ test("an empty pad is written with the bytes the EP-40 itself uses", async () =>
   const p = await decodeProject(tar, 1, SAMPLE_NAMES); const op = p.groups.A.pads[0]; Object.assign(op, { sound_id: 0, empty: true, assign: { clear: true } });
   const rec = memberPayloads(buildTar(tar, p).tar)["pads/a/p01"]; assert.equal(rec.length, 29); assert.equal(rec[1] | (rec[2] << 8), 0);
 });
+
+test("header type 2 (device-made, 7-byte records) decodes and re-encodes byte for byte", () => {
+  const hx = "0201ffff020000000019641800" + "6000" + "0019" + "64" + "1800";   // 1 bar, 2 notes on pad 0
+  const raw = Uint8Array.from(Buffer.from(hx, "hex")), p = parsePattern(raw);
+  assert.equal(p.header_kind, "ep40-7"); assert.equal(p.events.length, 2); assert.equal(p.events[1].tick, 96);
+  assert.equal(Buffer.from(encodePatternMember(p, "ep40-7")).toString("hex"), hx);
+});
