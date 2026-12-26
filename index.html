@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>PatternBwoy - pattern editor for the EP-40 Riddim</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Build, hear and sync patterns for the Teenage Engineering EP-40 Riddim - in your browser. Step grid, piano roll, bring-your-own-AI pattern generation, local preview, safe one-click sync over WebMIDI.">
 <meta name="theme-color" content="#1d3a2d">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -16,6 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ranchers&display=swap">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="mobile.css">
 </head>
 <body>
 <header>
@@ -30,7 +31,7 @@
   <span class="grow"></span>
   <span id="sync" class="badge" hidden></span>
   <span id="bg" class="badge" hidden data-tip="Background job: reading the library and saving all samples of the EP-40 on this computer. You can keep working; Sync and PLAY wait for at most one sample."></span>
-  <span id="devwrap2"><span id="dev" class="badge" data-tip="Connection to the EP-40 over USB ({usb} port). Chrome or Edge only; close other apps that use the EP-40 MIDI ports.">EP-40 …</span><button id="devbtn" data-tip="EP-40 menu: connect, reload, sample library, writing, hints, guide.">▾</button>
+  <span id="devwrap2"><span id="dev" class="badge" data-tip="Connection to the EP-40 over USB ({usb} port). Close other apps that use the EP-40 MIDI ports.">EP-40 …</span><button id="devbtn" data-tip="EP-40 menu: connect, reload, sample library, writing, hints, guide.">▾</button>
     <div id="devmenu" hidden>
       <button id="connect" hidden data-tip="Connect the EP-40 via USB-C ({usb}) and allow MIDI + SysEx in the browser prompt.">Connect EP-40</button>
       <button id="disconnect" hidden data-tip="Detach from the EP-40. Your project stays open and editable; press Connect EP-40 to come back.">Disconnect from EP-40</button>
@@ -52,7 +53,7 @@
 </header>
 <div id="steps"></div>
 <main>
-  <aside id="side"><nav id="groups"></nav><div id="insp"></div></aside>
+  <aside id="side"><nav id="groups"></nav><button id="note-toggle" aria-expanded="false" aria-controls="insp" hidden>Edit selected notes</button><div id="insp"></div></aside>
   <section>
     <div id="pats" class="row"></div>
     <div id="gridwrap"><div id="grid-el"></div></div>

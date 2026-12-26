@@ -1,3 +1,4 @@
+import { openMidiBridge } from "./midi-transport.js";
 // WebMIDI connection to the EP-40 + FILE protocol client (port of epsysex/fileclient.py).
 // One FILE session at a time (mutex).
 import { EP40_PRODUCT, buildFileRequest, matchResponse, statusReason, isDebug, isTE, debugText, DebugFrameError, StatusError, EPError } from "./sysex.js";
@@ -11,13 +12,27 @@ export const putPayloadBytes = chunk => { const body = Math.max(0, chunk - 6), o
 
 export class Device {
   constructor() {
-    this.access = null; this.inp = null; this.out = null; this.state = "disconnected"; this.fault = "";
+    this.bridge = null; this.access = null; this.inp = null; this.out = null; this.state = "disconnected"; this.fault = "";
     this.rid = 0x300; this.pending = null; this.chain = Promise.resolve(); this.busy = false;
+    this.onConnectionLost = null;
     this.listeners = new Set(); this.sysexSeen = 0; this.lastDebug = null;
   }
   onMidi(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   async connect() {
-    if (!navigator.requestMIDIAccess) throw new EPError("This browser has no WebMIDI. Use Chrome or Edge.");
+    if (this.bridge || this.access) await this.disconnect();
+    const localHelper = location.protocol === "http:" && ["localhost", "127.0.0.1"].includes(location.hostname)
+      && new URLSearchParams(location.search).has("midi-helper");
+    if (localHelper || globalThis.webkit?.messageHandlers?.patternBwoyMidi || !navigator.requestMIDIAccess) {
+      this.bridge = await openMidiBridge(bytes => this._msg(bytes), error => {
+        this.bridge = null;
+        this.state = "disconnected";
+        this.fault = error.message;
+        this.pending?.fail(error);
+        this.onConnectionLost?.(error);
+      });
+      this.state = "connected";
+      return this.info();
+    }
     this.access = await navigator.requestMIDIAccess({ sysex: true });
     this.access.onstatechange = () => this._pick();
     this._pick();
@@ -26,24 +41,36 @@ export class Device {
   }
   // Detach from the EP-40. Waits for any running FILE session to finish first, so nothing is cut off mid-transfer.
   async disconnect() {
-    if (this.state !== "connected" && this.state !== "read-only") { this.inp = this.out = this.access = null; this.state = "disconnected"; this.fault = ""; return; }
-    await this.session("disconnect", async () => {
+    const detach = async () => {
       if (this.inp) this.inp.onmidimessage = null;
       if (this.access) this.access.onstatechange = null;
-      this.inp = null; this.out = null; this.access = null; this.pending = null;
-      this.state = "disconnected"; this.fault = "";
-    });
+      if (this.bridge) await this.bridge.close();
+      this.inp = this.out = this.access = this.bridge = null;
+      this.pending = null;
+      this.state = "disconnected";
+      this.fault = "";
+    };
+    if (this.state === "connected" || this.state === "read-only") await this.session("disconnect", detach);
+    else await detach();
   }
   _pick() {
+    const wasConnected = this.state === "connected" || this.state === "read-only";
     const find = ports => [...ports.values()].find(p => /ep-?40|riddim/i.test(p.name || ""));
     const i = find(this.access.inputs), o = find(this.access.outputs);
     if (this.inp && this.inp !== i) this.inp.onmidimessage = null;
     this.inp = i || null; this.out = o || null;
     if (this.inp) this.inp.onmidimessage = ev => this._msg(ev.data);
     if (this.inp && this.out && this.state === "disconnected") this.state = "connected";
-    if (!(this.inp && this.out)) this.state = "disconnected";
+    if (!(this.inp && this.out)) {
+      this.state = "disconnected";
+      if (wasConnected) {
+        const error = new EPError("The EP-40 was disconnected.");
+        this.pending?.fail(error);
+        this.onConnectionLost?.(error);
+      }
+    }
   }
-  info() { return { state: this.state, input: this.inp && this.inp.name, output: this.out && this.out.name, fault: this.fault }; }
+  info() { return { state: this.state, input: this.bridge?.input ?? this.inp?.name ?? null, output: this.bridge?.output ?? this.out?.name ?? null, fault: this.fault }; }
   _msg(d) {
     if (d[0] === 0xF0) {
       const body = Array.from(d.slice(1, d[d.length - 1] === 0xF7 ? -1 : undefined));
@@ -57,19 +84,19 @@ export class Device {
     }
     for (const fn of this.listeners) { try { fn(d); } catch (e) { console.error(e); } }
   }
-  send(bytes) { this.out.send(bytes); }
-  sysex(body) { this.out.send([0xF0, ...body, 0xF7]); }
+  send(bytes) { return this.bridge ? this.bridge.send(bytes) : this.out.send(bytes); }
+  sysex(body) { return this.send([0xF0, ...body, 0xF7]); }
 
   // ---- FILE session plumbing ----
   async request(payload, timeout = 3000) {
     const rid = this.rid & 0x0FFF; this.rid++;
     const resp = new Promise((resolve, reject) => { this.pending = { rid, done: resolve, fail: reject }; });
     resp.catch(() => {});
-    this.sysex(buildFileRequest(EP40_PRODUCT, rid, payload));
     let timer;
     const to = new Promise((_, rej) => { timer = setTimeout(() => rej(new EPError("timeout")), timeout); });
     try {
-      const m = await Promise.race([resp, to]);
+      const sent = this.sysex(buildFileRequest(EP40_PRODUCT, rid, payload));
+      const [, m] = await Promise.race([Promise.all([sent, resp]), to]);
       if (m.status !== 0) throw new StatusError(m.status, statusReason(m.payload));
       return m.payload;
     } catch (e) {

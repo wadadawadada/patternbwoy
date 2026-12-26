@@ -18,6 +18,7 @@ export function createPianoRoll(o) {
         <button data-tool="erase" data-tip="Erase tool (E): click a note, or drag across several notes, to delete them.">⌫ Erase</button>
         <button data-tool="cut" data-tip="Cut tool (C): click on a note to split it in two at that point.">✂ Cut</button>
       </span>
+      <button class="prpan" aria-pressed="false">✋ Scroll</button>
       <button class="prsmp" data-tip="Choose another sample for this pad">Sample…</button>
       <span class="grow"></span>
       <label class="prpitch" data-tip="Play notes at their pitch in the preview (note 60 = C4 = original sample pitch). Off = every note at the original pitch."><input type="checkbox" class="prpon"> Hear pitch</label>
@@ -39,7 +40,7 @@ export function createPianoRoll(o) {
     cut: "<b>Cut</b>: click on a note to split it in two at that point (snaps to the grid)",
   };
   let tool = "draw", padId = null, zoom = 1, lo = 36, hi = 84, work = null, st = null, lastDur = null, ppt = 1, W = 0, H = 0, centered = false, lastAud = -1, cursor = null;
-  const dpr = () => window.devicePixelRatio || 1;
+  const dpr = (w, h) => Math.min(window.devicePixelRatio || 1, 4096 / Math.max(w, h));
   const snap = () => Math.max(1, +snapSel.value || 24);
   const maxTick = () => o.getPat().bars * o.BAR;
   const evs = () => work || o.getPat().events;
@@ -54,11 +55,19 @@ export function createPianoRoll(o) {
     const bars = o.getPat().bars, base = Math.max(0.1, (scroll.clientWidth - KEYW - 14) / (bars * o.BAR));
     ppt = base * zoom; W = Math.round(bars * o.BAR * ppt); H = (hi - lo + 1) * ROWH;
     inner.style.gridTemplateColumns = `${KEYW}px ${W}px`; inner.style.gridTemplateRows = `${H}px ${VELH}px`;
-    const size = (c, w, h) => { const d = dpr(); c.width = Math.round(w * d); c.height = Math.round(h * d); c.style.width = w + "px"; c.style.height = h + "px"; const x = c.getContext("2d"); x.setTransform(d, 0, 0, d, 0, 0); return x; };
+    const size = (c, w, h) => { const d = dpr(w, h); c.width = Math.round(w * d); c.height = Math.round(h * d); c.style.width = w + "px"; c.style.height = h + "px"; const x = c.getContext("2d"); x.setTransform(d, 0, 0, d, 0, 0); return x; };
     return { kx: size(keysC, KEYW, H), rx: size(rollC, W, H), vx: size(velC, W, VELH) };
   }
 
+  let pointer = null;
+  const pan = $q(".prpan");
+  const setPan = enabled => {
+    pan.setAttribute("aria-pressed", String(enabled));
+    scroll.classList.toggle("pan", enabled);
+  };
+  pan.onclick = () => setPan(pan.getAttribute("aria-pressed") !== "true");
   function setTool(t) {
+    setPan(false);
     tool = t; el.querySelectorAll(".prtools button").forEach(b => b.classList.toggle("on", b.dataset.tool === t));
     rollC.style.cursor = { select: "default", draw: "crosshair", erase: "cell", cut: "col-resize" }[t]; $q(".prhint").innerHTML = HINTS[t] + " · click a key on the left to hear it · velocity: drag a bar in the bottom lane";
   }
@@ -120,8 +129,14 @@ export function createPianoRoll(o) {
     Promise.resolve(o.send(out)).catch(e => o.status(e.message, true)).finally(() => { work = null; draw(); });
   }
 
-  rollC.addEventListener("mousedown", ev => {
-    if (ev.button !== 0) return;
+  const start = ev => {
+    if (ev.button !== 0 || !ev.isPrimary || pointer !== null || scroll.classList.contains("pan")) return false;
+    pointer = ev.pointerId;
+    ev.currentTarget.setPointerCapture(pointer);
+    return true;
+  };
+  rollC.addEventListener("pointerdown", ev => {
+    if (!start(ev)) return;
     const { x, y } = pos(rollC, ev), hitE = hit(x, y), pd = o.getPad(padId) || {};
     if (tool === "erase") { work = cloneAll(); st = { mode: "erase", items: [], moved: false, created: false }; eraseAt(x, y); ev.preventDefault(); return; }
     if (tool === "cut") { if (hitE) cutAt(hitE, x); return; }
@@ -143,8 +158,8 @@ export function createPianoRoll(o) {
     }
     o.onSelect(); draw(); ev.preventDefault();
   });
-  document.addEventListener("mousemove", ev => {
-    if (!st) return;
+  document.addEventListener("pointermove", ev => {
+    if (!st || ev.pointerId !== pointer) return;
     const sp = snap(), mt = maxTick();
     if (st.mode === "erase") { const { x, y } = pos(rollC, ev); eraseAt(x, y); return; }
     if (st.mode === "marquee") {
@@ -163,7 +178,18 @@ export function createPianoRoll(o) {
     if (st.mode === "move") aud(nt(st.items[0].ref), st.items[0].ref.vel);
     draw();
   });
-  document.addEventListener("mouseup", () => { if (st) commit(); });
+  document.addEventListener("pointerup", ev => {
+    if (ev.pointerId !== pointer) return;
+    pointer = null;
+    if (st) commit();
+  });
+  document.addEventListener("pointercancel", ev => {
+    if (ev.pointerId !== pointer) return;
+    pointer = null;
+    st = work = null;
+    o.onSelect();
+    draw();
+  });
   rollC.addEventListener("mousemove", ev => { const { x } = pos(rollC, ev); cursor = clamp(Math.floor(x / ppt / snap()) * snap(), 0, maxTick() - 1); });
   rollC.addEventListener("dblclick", ev => {
     if (tool !== "select") return; const { x, y } = pos(rollC, ev); if (hit(x, y) || (o.getPad(padId) || {}).empty) return;
@@ -177,8 +203,8 @@ export function createPianoRoll(o) {
     const k = o.key(h), del = o.sel.has(k) ? new Set(o.sel) : new Set([k]);
     o.sel.clear(); Promise.resolve(o.send(o.getPat().events.filter(e => !del.has(o.key(e))))).catch(e => o.status(e.message, true));
   });
-  velC.addEventListener("mousedown", ev => {
-    if (ev.button !== 0) return; const { x } = pos(velC, ev); let best = null, bd = 9;
+  velC.addEventListener("pointerdown", ev => {
+    if (!start(ev)) return; const { x } = pos(velC, ev); let best = null, bd = ev.pointerType === "mouse" ? 9 : 18;
     for (const e of mine()) { const d = Math.abs(e.tick * ppt - x); if (d < bd) { bd = d; best = e; } }
     if (!best) return; const k = o.key(best);
     if (!o.sel.has(k)) { o.sel.clear(); o.sel.add(k); }
@@ -186,7 +212,7 @@ export function createPianoRoll(o) {
     st = { mode: "vel", items, moved: false, created: false }; o.onSelect(); ev.preventDefault();
     const { y } = pos(velC, ev); const v = clamp(Math.round((VELH - 5 - y) / (VELH - 10) * 127), 1, 127); items.forEach(i => { i.ref.vel = v; }); st.moved = true; draw();
   });
-  keysC.addEventListener("mousedown", ev => { const { y } = pos(keysC, ev); const n = clamp(hi - Math.floor(y / ROWH), 0, 127); lastAud = -1; o.audition(padId, 100, n - 60); });
+  keysC.addEventListener("click", ev => { const { y } = pos(keysC, ev); const n = clamp(hi - Math.floor(y / ROWH), 0, 127); lastAud = -1; o.audition(padId, 100, n - 60); });
   scroll.addEventListener("wheel", ev => { if (!ev.ctrlKey) return; ev.preventDefault(); zoom = clamp(zoom * (ev.deltaY < 0 ? 1.2 : 1 / 1.2), 1, 12); draw(); }, { passive: false });
   $q(".prZp").onclick = () => { zoom = clamp(zoom * 1.4, 1, 12); draw(); }; $q(".prZm").onclick = () => { zoom = clamp(zoom / 1.4, 1, 12); draw(); };
   $q(".prback").onclick = () => api.close(); $q(".prsmp").onclick = () => o.pickSample(padId);
