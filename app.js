@@ -3,7 +3,8 @@ import { Preview, cachedSlots, dropSlots } from "./js/audio.js";
 import { createPianoRoll } from "./js/pianoroll.js";
 import { icon, fmt, fmtSafe, initTips, setTips, tipsEnabled, PAD_KEY, GROUP_KEY, REGIONS, digits } from "./js/icons.js";
 initTips();
-const PPQ = 96, BAR = 384, LABEL_W = 250, CELL_W0 = 30; let CELL_W = 30, ROW_H = 30;
+const PPQ = 96, BAR = 384, CELL_W0 = 30; let CELL_W = 30, ROW_H = 30, labelWidth = 250;
+const touchLayout = matchMedia("(pointer: coarse), (max-width: 700px)");
 const $ = id => document.getElementById(id);
 let S = null, DEV = null, g = "A", pid = 1, pad = 0, sel = new Set(), clip = [], proposal = null;
 let drag = null, browserPlay = null, BOOT = null, LIBN = 0;
@@ -32,6 +33,10 @@ async function refreshState() {
   render();
 }
 const load = refreshState;
+DEVICE.onConnectionLost = error => {
+  status(error.message, true);
+  refreshState().catch(() => {});
+};
 function setSnap(s) { S = { ...S, ...s }; sel.clear(); render(); refreshState().catch(() => {}); }
 
 const selPid = {};
@@ -41,7 +46,7 @@ function render() {
   $("dev").textContent = `EP-40 · ${d.state === "read-only" || d.writes_enabled ? "connected" : d.state}`;
   $("dev").className = "badge" + (d.state === "disconnected" || d.state === "error" ? " err" : " ok");
   if (d.state === "disconnected" && p.source && p.source.kind === "demo") { $("dev").textContent = "Demo mode · no EP-40"; $("dev").className = "badge demo"; }
-  $("dev").dataset.tip = "Connection to the EP-40 over USB ({usb} port). Chrome or Edge only; close other apps that hold the EP-40 MIDI ports.\nPort: " + (d.port || "-") + (d.writes_enabled ? "" : " · writing off") + (p.source && p.source.kind === "device" ? ` · project ${p.source.slot} read from the device` : " · not based on a device project");
+  $("dev").dataset.tip = "Connection to the EP-40 over USB ({usb} port). Use Web MIDI with SysEx or the PatternBwoy MIDI helper. Close other apps that hold the EP-40 MIDI ports.\nPort: " + (d.port || "-") + (d.writes_enabled ? "" : " · writing off") + (p.source && p.source.kind === "device" ? ` · project ${p.source.slot} read from the device` : " · not based on a device project");
   $("wtest").hidden = d.writes_enabled || d.state === "disconnected"; $("connect").hidden = !["disconnected", "error"].includes(d.state); $("disconnect").hidden = !["connected", "read-only"].includes(d.state);
   const slots = $("slot"); if (!slots.options.length) for (let i = 1; i <= 9; i++) slots.add(new Option(String(i).padStart(2, "0"), i));
   slots.value = p.slot;
@@ -53,13 +58,15 @@ function render() {
   $("log").textContent = ((S.log || []).map(l => `${l.t} ${l.label}`).join("\n"));
   const nav = $("groups"); nav.innerHTML = "";
   for (const k of Object.keys(p.groups)) {
-    const row = document.createElement("div"); row.className = "gi";
-    const ai = document.createElement("button"); ai.className = "gai"; ai.innerHTML = '<span class="st">✦</span><span>AI</span>'; ai.dataset.tip = `Ask an AI to write the whole group ${k}: copy a prompt into ChatGPT/Claude, paste the answer back. No API key.`; ai.onclick = () => openAI(k);
-    const b = document.createElement("button"); b.innerHTML = icon(GROUP_KEY[k], 28) + `<span>Group ${k}</span>`;
+    const row = document.createElement("div"); row.className = "gi" + (k === g ? " active" : "");
+    const ai = document.createElement("button"); ai.className = "gai"; ai.innerHTML = '<span class="st" aria-hidden="true">✦</span><span>AI</span>'; ai.dataset.tip = `Ask an AI to write the whole group ${k}: copy a prompt into ChatGPT/Claude, paste the answer back. No API key.`; ai.onclick = () => openAI(k);
+    const b = document.createElement("button"); b.innerHTML = icon(GROUP_KEY[k], 28) + `<span><span class="group-word">Group </span>${k}</span>`;
+    b.setAttribute("aria-label", `Group ${k}`);
+    ai.setAttribute("aria-label", `Write with AI for group ${k}`);
     b.dataset.tip = `Group ${k}: select it on the device with the {${GROUP_KEY[k]}} button. Each group has 12 pads and its own patterns.`;
     if (k === g) b.className = "on";
     b.onclick = () => { g = k; pid = selPid[k] || 1; pad = 0; sel.clear(); clearProposal(); render(); };
-    const mo = document.createElement("button"); mo.className = "gmore"; mo.innerHTML = '<svg viewBox="0 0 16 4" width="16" height="4" aria-hidden="true"><circle cx="2" cy="2" r="1.8"/><circle cx="8" cy="2" r="1.8"/><circle cx="14" cy="2" r="1.8"/></svg>'; mo.dataset.tip = `Group ${k}: clear its notes, remove its samples, or clear the whole project.`; mo.onclick = ev => { ev.stopPropagation(); groupMenu(k, mo); };
+    const mo = document.createElement("button"); mo.className = "gmore"; mo.setAttribute("aria-label", `Actions for group ${k}`); mo.innerHTML = '<svg viewBox="0 0 16 4" width="16" height="4" aria-hidden="true"><circle cx="2" cy="2" r="1.8"/><circle cx="8" cy="2" r="1.8"/><circle cx="14" cy="2" r="1.8"/></svg>'; mo.dataset.tip = `Group ${k}: clear its notes, remove its samples, or clear the whole project.`; mo.onclick = ev => { ev.stopPropagation(); groupMenu(k, mo); };
     row.append(b, ai, mo); nav.appendChild(row);
   }
   const pats = $("pats"); pats.innerHTML = "";
@@ -77,12 +84,16 @@ function render() {
 }
 
 let rzT = 0, rzW = 0, rzH = 0; new ResizeObserver(() => { const w = $("gridwrap"); if (w.clientWidth === rzW && w.clientHeight === rzH) return; clearTimeout(rzT); rzT = setTimeout(() => { rzW = w.clientWidth; rzH = w.clientHeight; try { drawGrid(); } catch {} }, 80); }).observe($("gridwrap"));
+let touchCell = null;
+$("gridwrap").addEventListener("pointercancel", () => { touchCell = null; });
+$("gridwrap").addEventListener("pointerdown", e => { if (e.pointerType === "mouse") touchCell = null; }, true);
 function drawGrid() {
   const P = pat(), Gt = G(), cols = P.bars * BAR / Gt, el = $("grid-el");
   const stepsPerBeat = PPQ / Gt;
-  { const w = $("gridwrap"); CELL_W = Math.max(CELL_W0, Math.min(90, Math.floor((w.clientWidth - LABEL_W - 6) / cols)));
-    ROW_H = Math.max(30, Math.min(76, Math.floor((w.clientHeight - 30) / 12))); el.style.setProperty("--rh", ROW_H + "px"); el.style.setProperty("--fs", Math.max(12, Math.min(15, 8 + ROW_H / 8)) + "px"); }
-  el.style.gridTemplateColumns = `${LABEL_W}px repeat(${cols}, ${CELL_W}px)`;
+  labelWidth = touchLayout.matches ? 146 : 250;
+  { const w = $("gridwrap"); CELL_W = Math.max(CELL_W0, Math.min(90, Math.floor((w.clientWidth - labelWidth - 6) / cols)));
+    ROW_H = Math.max(touchLayout.matches ? 48 : 30, Math.min(76, Math.floor((w.clientHeight - 30) / 12))); el.style.setProperty("--rh", ROW_H + "px"); el.style.setProperty("--fs", Math.max(12, Math.min(15, 8 + ROW_H / 8)) + "px"); }
+  el.style.gridTemplateColumns = `${labelWidth}px repeat(${cols}, ${CELL_W}px)`;
   el.innerHTML = "";
   const ph = document.createElement("div"); ph.id = "playhead"; el.appendChild(ph);
   const hd = document.createElement("div"); hd.className = "hd"; el.appendChild(hd);
@@ -96,9 +107,9 @@ function drawGrid() {
   for (const pd of grp().pads) {
     const l = document.createElement("div"); l.className = "lbl" + (pd.id === pad ? " sel" : "");
     const plan = proposal && proposal.assigns && proposal.assigns[pd.id];
-    l.innerHTML = icon(PAD_KEY[pd.id + 1], Math.min(26, ROW_H - 12)) + `<span class="nm">${esc(plan || pd.label)}</span>${(!pd.empty || plan) ? '<button class="pl" data-tip="Listen to this pad\'s sample in the app (read once from the EP-40, then cached)">▶</button>' : ""}<button class="prb" data-tip="Open this track as a piano roll (pitch editor)">♪</button><button class="x" data-tip="Clear this pad's notes in this pattern. Right-click the pad for more: all patterns, or remove its sample.">×</button>`; if (pd.empty && !plan) l.style.opacity = .55;
+    l.innerHTML = icon(PAD_KEY[pd.id + 1], Math.min(26, ROW_H - 12)) + `<span class="nm">${esc(plan || pd.label)}</span>${(!pd.empty || plan) ? '<button class="pl" data-tip="Listen to this pad\'s sample in the app (read once from the EP-40, then cached)" aria-label="Preview sample"><span class="play-icon" aria-hidden="true"></span></button>' : ""}<button class="prb" aria-label="Open piano roll" data-tip="Open this track as a piano roll (pitch editor)"><span class="note-icon" aria-hidden="true"></span></button><button class="x" aria-label="Pad actions" data-tip="Clear this pad's notes in this pattern. Right-click the pad for more: all patterns, or remove its sample.">×</button>`; if (pd.empty && !plan) l.style.opacity = .55;
     l.style.cursor = "pointer"; l.dataset.tip = `Pad p${String(pd.id + 1).padStart(2, "0")} = key {${PAD_KEY[pd.id + 1]}} on the EP-40 (MIDI note ${pd.note}, ${pd.mode}). Click to choose its sample.`;
-    l.onclick = ev => { if (ev.target.closest(".pl")) { ev.stopPropagation(); auditionPad(pd.id, ev.target.closest(".pl")); return; } if (ev.target.closest(".prb")) { ev.stopPropagation(); pad = pd.id; openPR(pd.id); return; } if (ev.target.closest(".x")) { pad = pd.id; wrap(() => doClear("pad"))(); return; } pad = pd.id; render(); openPicker(); };
+    l.onclick = ev => { if (ev.target.closest(".pl")) { ev.stopPropagation(); auditionPad(pd.id, ev.target.closest(".pl")); return; } if (ev.target.closest(".prb")) { ev.stopPropagation(); pad = pd.id; openPR(pd.id); return; } if (ev.target.closest(".x")) { if (touchLayout.matches) { const r = ev.target.getBoundingClientRect(); padMenu(r.left, r.bottom, pd); return; } pad = pd.id; wrap(() => doClear("pad"))(); return; } pad = pd.id; render(); openPicker(); };
     l.oncontextmenu = ev => { ev.preventDefault(); padMenu(ev.clientX, ev.clientY, pd); };
     el.appendChild(l);
     for (let c = 0; c < cols; c++) {
@@ -115,7 +126,22 @@ function drawGrid() {
         if (pEvents) cell.classList.add("prop");
         cell.setAttribute("aria-label", `${pd.label} step ${c + 1} on`);
       }
-      cell.onmousedown = ev2 => cellDown(ev2, pd.id, c);
+      if (!ev.length) cell.setAttribute("aria-label", `${pd.label} step ${c + 1} off`);
+      cell.addEventListener("pointerdown", e => {
+        if (e.pointerType === "mouse" || !e.isPrimary) return;
+        touchCell = { cell, x: e.clientX, y: e.clientY, p: pd.id, c };
+      });
+      cell.onclick = e => {
+        if (e.detail !== 0 && e.pointerType !== "mouse" && touchCell?.cell === cell) {
+          const tap = touchCell;
+          touchCell = null;
+          if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12) {
+            cellDown(e, tap.p, tap.c);
+            cellUp();
+          }
+        }
+      };
+      cell.onmousedown = ev2 => { if (!ev2.sourceCapabilities?.firesTouchEvents && touchCell?.cell !== cell) cellDown(ev2, pd.id, c); };
       cell.ondblclick = () => { if (ev.length) openPR(pd.id); };
       cell.oncontextmenu = ev2 => { ev2.preventDefault(); if (proposal || pat().opaque || !ev.length) return; const evs = pat().events.filter(x => !(x.pad === pd.id && x.tick >= lo && x.tick < hi)); sel.clear(); wrap(() => send(evs))(); };
       cell.onmouseenter = () => cellEnter(pd.id, c);
@@ -126,11 +152,20 @@ function drawGrid() {
 }
 
 const NN = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"], noteName = n => NN[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
+$("note-toggle").onclick = () => {
+  const b = $("note-toggle");
+  b.setAttribute("aria-expanded", String(b.getAttribute("aria-expanded") !== "true"));
+  if (b.getAttribute("aria-expanded") === "true") b.scrollIntoView({ block: "nearest" });
+};
 function drawProps() {
   if (PR.isOpen()) PR.draw();
   $("props").innerHTML = '<span style="color:var(--mute)">Click a <b>pad name</b>: choose its sample · click an empty <b>cell</b>: add a note (drag to paint) · click a <b>note</b>: edit it on the left · <b>right-click</b> a note: delete · <b>Shift+click</b>: select several · <b>♪</b> on a pad (or double-click a note): piano roll · <b>~</b> off-grid note</span>';
   const I = $("insp"), es = pat().events.filter(e => sel.has(key(e)));
-  if (!es.length) { I.innerHTML = ""; I.hidden = true; return; }
+  const toggle = $("note-toggle");
+  toggle.hidden = !es.length;
+  if (!es.length) {
+    toggle.setAttribute("aria-expanded", "false");
+    I.innerHTML = ""; I.hidden = true; return; }
   I.hidden = false;
   const e0 = es[0], pd = grp().pads.find(x => x.id === e0.pad) || {}, many = es.length > 1;
   const same = f => es.every(e => (e[f] ?? 60) === (e0[f] ?? 60)), n0 = e0.note ?? 60, base = baseNote(pd), st = n0 - base;
@@ -138,13 +173,13 @@ function drawProps() {
   I.innerHTML = `<div class="ih">Note${many ? "s" : ""}</div>
   <div class="nm2">${many ? es.length + " notes selected" : esc(pd.label || "")}</div>
   ${many ? "" : `<div class="r2"><span class="lb">When</span><span class="ctl"><span class="txt">Bar ${bar} · beat ${beat}${stepIn > 1.001 ? " +" + +(stepIn - 1).toFixed(2) + " st." : ""}</span></span></div>
-  <div class="r2"><span class="lb">Nudge</span><span class="ctl"><button id="nl" class="sq" data-tip="Move one tick earlier (1/96 of a beat)">◀</button><button id="nr" class="sq" data-tip="Move one tick later">▶</button><span class="sub">1 tick</span></span></div>`}
+  <div class="r2"><span class="lb">Nudge</span><span class="ctl"><button id="nl" class="sq" data-tip="Move one tick earlier (1/96 of a beat)" aria-label="Move one tick earlier">‹</button><button id="nr" class="sq" data-tip="Move one tick later" aria-label="Move one tick later">›</button><span class="sub">1 tick</span></span></div>`}
   <div class="r2"><span class="lb">Pitch</span><span class="ctl"><button id="pm" class="sq" data-tip="One semitone down">−</button><span class="big" id="pname">${same("note") ? noteName(n0) : "mixed"}</span><button id="pp" class="sq" data-tip="One semitone up">+</button></span></div>
   <div class="r2"><span class="lb"></span><span class="ctl"><input id="pnum" type="number" min="0" max="127" value="${n0}" data-tip="MIDI note 0-127. ${base} (${noteName(base)}) = the sample's original pitch on this pad."><span class="sub">${st === 0 ? "original" : (st > 0 ? "+" : "") + st + " st"}${st === 0 ? "" : ' <button id="porig" class="sq" data-tip="Back to the sample\'s original pitch">↺</button>'}</span></span></div>
   <div class="r2"><span class="lb">Velocity</span><span class="ctl"><input id="velnum" type="number" min="1" max="127" value="${e0.vel}"><span class="sub">1-127</span></span></div>
   <input id="vel" class="vsl" type="range" min="1" max="127" value="${e0.vel}">
   <div class="r2"><span class="lb">Length</span><span class="ctl"><input id="dur" type="number" min="0.25" step="0.25" value="${+(e0.dur / 24).toFixed(2)}"><span class="sub">steps</span></span></div>
-  <button id="lis" class="hot full" data-tip="Listen to this note with its pitch and velocity">▶ Listen</button>
+  <button id="lis" class="hot full" data-tip="Listen to this note with its pitch and velocity">Listen</button>
   <div class="acts3"><button id="cp">Copy</button><button id="ps">Paste</button><button id="dl" class="bad">Delete</button></div>`;
   const upd = f => wrap(async () => { const nk = [], evs = pat().events.map(e => { if (!sel.has(key(e))) return e; const n = f({ ...e }); nk.push(key(n)); return n; }); sel.clear(); nk.forEach(k => sel.add(k)); await send(evs); })();   // the key contains the pitch, so re-select under the new key
   const setNote = n => upd(e => (e.note = Math.max(0, Math.min(127, Math.trunc(n))), e));
@@ -198,12 +233,20 @@ function cellEnter(p, c) {
   const Gt = G(), lo = c * Gt, hi = lo + Gt;
   const padObj = grp().pads.find(x => x.id === p);
   const has = drag.events.some(x => x.pad === p && x.tick >= lo && x.tick < hi);
-  if (drag.mode === "paint" && !has && !padObj.empty) drag.events.push({ pad: p, tick: lo, dur: Math.max(6, Gt / 2), vel: 100 }), drag.added.push(key({ pad: p, tick: lo })), drag.changed = true;
-  if (drag.mode === "erase" && has) drag.events = drag.events.filter(x => !(x.pad === p && x.tick >= lo && x.tick < hi)), drag.changed = true;
-  if (drag.changed) { pat().events = drag.events; drawGrid(); }
+  if (drag.mode === "paint" && !has && !padObj.empty) {
+    drag.events.push({ pad: p, tick: lo, dur: Math.max(6, Gt / 2), vel: 100 });
+    drag.added.push(key({ pad: p, tick: lo }));
+  } else if (drag.mode === "erase" && has) {
+    drag.events = drag.events.filter(x => !(x.pad === p && x.tick >= lo && x.tick < hi));
+  } else return;
+  drag.changed = true;
+  pat().events = drag.events;
+  drawGrid();
 }
 function cellUp() { if (!drag) return; const d = drag; drag = null; if (d.changed) { sel.clear(); d.added.forEach(k => sel.add(k)); wrap(() => send(d.events))(); } }
-document.addEventListener("mouseup", cellUp);
+window.addEventListener("pointerup", cellUp, true);
+window.addEventListener("pointercancel", cellUp, true);
+window.addEventListener("blur", cellUp);
 
 // --- AI proposal ---
 function proposalEvents() {
@@ -233,7 +276,7 @@ $("wtest").onclick = wrap(async () => {
   await api("POST", "/api/enable-writes"); status("Writing enabled"); await refreshState();
 });
 $("disconnect").onclick = async () => {
-  $("devmenu").hidden = true; autoBlock = "manual";
+  setDeviceMenu(false); autoBlock = "manual";
   try { await api("POST", "/api/device/disconnect"); await refreshState(); status("Disconnected from the EP-40. Your project stays open; press Connect EP-40 to return."); }
   catch (e) { status(e.message, true); }
 };
@@ -251,9 +294,10 @@ async function pollSync() {
     const sb = $("syncbtn"); $("autosync").checked = !!y.autosync;
     sb.className = y.state === "error" ? "err" : y.dirty ? "hot" : "";
     sb.disabled = (!y.dirty && y.state !== "error") || ["writing", "pending"].includes(y.state);
-    sb.textContent = y.state === "writing" ? "⏳ Writing to EP-40…" : y.state === "pending" ? "⏳ Sending…" : y.state === "waiting" ? "⏳ Waiting for playback to stop" : y.state === "error" ? "⚠ Sync failed - retry" : y.dirty ? `⇪ Sync to EP-40 (${y.edits || 1} edit${y.edits === 1 ? "" : "s"})` : (DEV && DEV.state === "disconnected") ? "○ Not connected" : "✓ Synced";
+    sb.textContent = y.state === "writing" ? "Writing to EP-40…" : y.state === "pending" ? "Sending…" : y.state === "waiting" ? "Waiting for playback to stop" : y.state === "error" ? "Sync failed - retry" : y.dirty ? `Sync to EP-40 (${y.edits || 1} edit${y.edits === 1 ? "" : "s"})` : (DEV && DEV.state === "disconnected") ? "○ Not connected" : "✓ Synced";
     if (!y.dirty && DEV && DEV.state === "disconnected") sb.className = "off";
     if (S && S.project && S.project.source && S.project.source.kind === "demo") { sb.className = "off"; sb.disabled = true; sb.textContent = "◌ Demo - connect an EP-40 to sync"; }
+    sb.classList.toggle("needs-sync", DEV?.state !== "disconnected" && (y.dirty || ["error", "writing", "pending", "waiting"].includes(y.state)));
     sb.dataset.tip = y.message || ((!y.dirty && DEV && DEV.state !== "disconnected") ? "Synced: the EP-40 has exactly what you see here (written and verified)." : (!y.dirty ? "Connect the EP-40 to read its project." : "Send your edits to the EP-40: backup, write, reload the project on the device and read it back to verify. Until you press this, everything stays only in the app."));
     try { LIBN = (await api("GET", "/api/samples")).count; } catch {}
     renderSteps();
@@ -272,7 +316,7 @@ function animate() {
     else {
       const loop = pat().bars * BAR;
       ph.style.display = "block";
-      ph.style.left = (LABEL_W + (tick % loop) / G() * CELL_W) + "px";
+      ph.style.left = (labelWidth + (tick % loop) / G() * CELL_W) + "px";
     }
   }
   requestAnimationFrame(animate);
@@ -312,7 +356,7 @@ async function loadSamples() {
   for (const s of r.items) {
     const d = document.createElement("div"); d.className = "srow" + (s.slot === curSlot ? " cur" : "");
     if (s.slot === curSlot) setTimeout(() => d.scrollIntoView({ block: "center" }), 0);
-    d.innerHTML = `<span class="m">${SAVED.has(s.slot) ? "●" : "○"} #${s.slot}</span><span class="n"></span><span class="m">${s.seconds}s</span><button>▶</button><button>Assign</button>`;
+    d.innerHTML = `<span class="m">${SAVED.has(s.slot) ? "●" : "○"} #${s.slot}</span><span class="n"></span><span class="m">${s.seconds}s</span><button aria-label="Preview sample"><span class="play-icon" aria-hidden="true"></span></button><button>Assign</button>`;
     d.querySelector(".n").textContent = s.name;
     const [pl, as] = d.querySelectorAll("button");
     pl.onclick = () => auditionSlot(s.slot, pl);
@@ -357,8 +401,10 @@ function renderSteps() {
     [!!DEV.writes_enabled, DEV.writes_enabled ? "3 Writing enabled" : "3 Enable writing", "Allow Sync to write to the EP-40 (a backup is kept in the browser before each write).", () => $("wtest").click()],
   ];
   if (!on && S && S.project.source && S.project.source.kind === "demo") { st.length = 0; st.push([true, "Demo project · built-in sounds", "A small dub project with synthesized sounds so you can try everything. Nothing here touches a device.", () => {}], [false, "Connect your EP-40", "Plug in the EP-40 with USB-C ({usb}) and press Connect: your project and sample library replace the demo.", () => $("connect").click()]); }
-  if (!on && S && S.project.source && S.project.source.kind !== "demo") st.push([false, "▶ Try the demo", "Load a small demo project with built-in sounds - no EP-40 needed.", async () => { await api("POST", "/api/demo/load"); await refreshState(); }]);
-  const el = $("steps"); if (on && LIBN > 0 && DEV.writes_enabled) { el.innerHTML = ""; el.dataset.sig = ""; return; }
+  if (!on && S && S.project.source && S.project.source.kind !== "demo") st.push([false, "Try the demo", "Load a small demo project with built-in sounds - no EP-40 needed.", async () => { await api("POST", "/api/demo/load"); await refreshState(); }]);
+  const el = $("steps");
+  el.classList.toggle("demo-steps", !on && S?.project.source?.kind === "demo");
+  if (on && LIBN > 0 && DEV.writes_enabled) { el.innerHTML = ""; el.dataset.sig = ""; return; }
   const sig = JSON.stringify(st.map(x => x.slice(0, 3)));
   if (el.dataset.sig === sig) return; el.dataset.sig = sig; el.innerHTML = "";
   for (const [ok, label, tip, fn] of st) { const c = document.createElement("span"); c.className = "chip " + (ok === true ? "done" : ok === false ? "todo" : ""); c.textContent = (ok === true ? "✓ " : "") + label; c.dataset.tip = tip; c.onclick = wrap(fn); el.appendChild(c); }
@@ -619,10 +665,35 @@ $("pvmode").value = localStorage.getItem("pbwoy.pvmode") || "group";
 $("pvmode").onchange = () => { localStorage.setItem("pbwoy.pvmode", $("pvmode").value); if (PV.on) { stopPreview(); togglePreview().catch(e => status(e.message, true)); } };
 
 // ---- EP-40 menu ----
-$("devbtn").onclick = e => { e.stopPropagation(); $("devmenu").hidden = !$("devmenu").hidden; };
+const editBtn = $("editbtn");
+const setEditMenu = open => {
+  editBtn.setAttribute("aria-expanded", String(open));
+  $("topbar").classList.toggle("edit-open", open);
+};
+const setDeviceMenu = open => {
+  $("devmenu").hidden = !open;
+  $("devbtn").setAttribute("aria-expanded", String(open));
+};
+editBtn.onclick = () => {
+  setDeviceMenu(false);
+  setEditMenu(editBtn.getAttribute("aria-expanded") !== "true");
+};
+$("devbtn").onclick = e => {
+  e.stopPropagation();
+  setEditMenu(false);
+  setDeviceMenu($("devmenu").hidden);
+};
 $("dev").onclick = () => $("devbtn").click();
-document.addEventListener("click", e => { if (!e.target.closest("#devmenu") && !e.target.closest("#devbtn")) $("devmenu").hidden = true; });
-$("devmenu").addEventListener("click", e => { if (e.target.closest("button") && !["tipsbtn"].includes(e.target.id)) $("devmenu").hidden = true; });
+document.addEventListener("click", e => {
+  if (!e.target.closest("#devwrap2")) setDeviceMenu(false);
+  if (!e.target.closest("#topbar")) setEditMenu(false);
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+  if (!$("devmenu").hidden) { setDeviceMenu(false); $("devbtn").focus(); }
+  else if (editBtn.getAttribute("aria-expanded") === "true") { setEditMenu(false); editBtn.focus(); }
+});
+$("devmenu").addEventListener("click", e => { if (e.target.closest("button") && !["tipsbtn"].includes(e.target.id)) setDeviceMenu(false); });
 $("libbtn").onclick = wrap(async () => { $("smp").showModal(); await loadSamples(); });
 
 // ---- automatic connection (one tab at a time; passive listen first - see backend.connectAndLoad) ----

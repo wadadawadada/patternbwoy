@@ -1,0 +1,93 @@
+#note-toggle, #editbtn, .mobile-label, .prpan, .prsettings { display: none; }
+.pr-options { display: contents; }
+.prroll, .prvel { touch-action: none; }
+.prscroll.pan canvas { touch-action: auto; }
+
+@media (pointer: coarse), (max-width: 700px) {
+  body {
+    height: auto;
+    min-height: 100dvh;
+    border-width: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  header, footer { padding: 6px 8px; gap: 4px; }
+  header::before { flex: 1 1 0; min-width: 0; font-size: clamp(14px, 4.5vw, 19px); letter-spacing: .5px; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  header .sep, header .grow, #props, .prhint, header #dev, header .editsetting,
+  #syncbtn:not(.needs-sync), #steps.demo-steps { display: none; }
+  #editbtn, #devbtn, #pvbtn { min-height: 42px; padding: 4px 7px; white-space: nowrap; }
+  #editbtn, .mobile-label { display: inline-block; }
+  #editbtn[aria-expanded="true"], .prsettings[aria-expanded="true"] { background: var(--dark); color: var(--beige); }
+  #pvbtn { order: 1; }
+  #devwrap2 { order: 2; }
+  #editbtn { order: 3; }
+  #syncbtn.needs-sync, #bg:not([hidden]) { order: 4; width: 100%; }
+  header.edit-open .editsetting { display: inline-flex; order: 5; align-items: center; }
+  header.edit-open::after { content: ""; flex-basis: 100%; order: 4; border-top: 1px solid #a89f8c; }
+  header button, header select, header input, #pats button, .prbar button,
+  .prbar select, dialog button, .popmenu button { min-height: 42px; }
+  input:not([type="checkbox"]):not([type="range"]), select, textarea { font-size: 16px; }
+  header label { gap: 4px; }
+  #steps { padding: 4px 8px; }
+  #steps > * { min-height: 36px; }
+  main { flex-direction: column; }
+  #side { width: auto; border: 0; overflow: visible; }
+  #side nav { flex-direction: row; gap: 4px; padding: 4px 8px; }
+  .gi { flex: 1 1 0; min-width: 0; }
+  .gi.active { flex: 1 0 136px; }
+  .gi > button:first-child { justify-content: center; padding: 0 5px; }
+  .gi .ico, .gi .group-word, .gi .st, .gi:not(.active) :is(.gai, .gmore) { display: none; }
+  .gi .gai, .gi .gmore { width: 42px; }
+  #pats { gap: 4px; }
+  #pats button { min-width: 42px; padding: 4px 7px; }
+  #note-toggle:not([hidden]), .prpan { display: block; }
+  #note-toggle { min-height: 42px; margin: 0 8px 6px; }
+  #note-toggle[aria-expanded="false"] + #insp { display: none; }
+  #insp button.sq { min-width: 42px; min-height: 42px; }
+  #insp .ctl { flex-wrap: wrap; }
+  section { padding: 6px 8px; }
+  #gridwrap, #pr { flex: none; height: clamp(225px, 52dvh, 590px); }
+  #gridwrap, .prscroll { overscroll-behavior: contain; }
+  .lbl { padding: 0 3px; }
+  .lbl .ico { display: none; }
+  .lbl .nm { flex: 1; min-width: 0; }
+  .lbl .pl, .lbl .prb, .lbl .x { width: 30px; height: 40px; margin: 0; }
+  .lbl .x { font-size: 0; }
+  .lbl .x::after { content: "⋯"; font-size: 16px; }
+  #grid-el > .hd:first-of-type, #grid-el > .hd:nth-child(2) { left: 0; z-index: 4; }
+  .prbar { flex-wrap: wrap; gap: 4px; padding: 4px; }
+  .prbar .grow { display: none; }
+  .prname { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prsettings { display: block; }
+  .pr-options { display: none; }
+  .pr-options-open .pr-options { order: 3; display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .prtools { order: 1; flex: 1 0 100%; margin-left: 2px; }
+  .prtools button { flex: 1; padding: 4px 3px; }
+  .prtools .prpan { display: block; }
+  .prpan[aria-pressed="true"] { background: var(--accent); color: white; }
+  #pr { height: clamp(340px, 66dvh, 690px); }
+  dialog, dialog.wide, dialog.aiw { max-width: calc(100% - 16px); max-height: 92dvh; overflow: auto; }
+  dialog .row > * { min-width: 0; }
+  #devmenu { position: fixed; inset: auto max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) auto; max-width: calc(100% - 16px); max-height: 82dvh; overflow: auto; }
+  #devmenu label, #devmenu a { min-height: 42px; }
+  .popmenu { min-width: min(260px, calc(100% - 12px)); max-width: calc(100% - 12px); max-height: 90dvh; overflow: auto; }
+  #help .row, #helpbody { flex-wrap: wrap; }
+  #howto { min-width: min(245px, 100%); }
+}
+
+@media (max-width: 540px) {
+  .patclr { margin-left: 0; }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  #gridwrap { height: max(215px, 61dvh); }
+  #pr { height: max(300px, 78dvh); }
+}
+
+@media (pointer: coarse), (max-width: 700px) {
+  .lbl .x { visibility: visible; }
+  .guide { display: block; max-height: none; }
+  #devwrap { width: min(340px, 100%); margin: 0 auto; }
+  #howto { max-height: none; }
+}

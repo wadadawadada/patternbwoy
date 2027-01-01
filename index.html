@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>PatternBwoy - pattern editor for the EP-40 Riddim</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Build, hear and sync patterns for the Teenage Engineering EP-40 Riddim - in your browser. Step grid, piano roll, bring-your-own-AI pattern generation, local preview, safe one-click sync over WebMIDI.">
 <meta name="theme-color" content="#1d3a2d">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -16,21 +16,23 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ranchers&display=swap">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="mobile.css">
 </head>
 <body>
-<header>
-  <label data-tip="EP-40 project slot to edit (like switching projects on the device).">Project <select id="slot"></select></label>
-  <label data-tip="Project tempo. The same value as the {bpm} knob on the device. It is sent with the next Sync.">BPM <input id="bpm" type="number" min="40" max="240" size="3"></label>
+<header id="topbar">
+  <button id="editbtn" aria-expanded="false" aria-controls="slot bpm pvmode undo redo grid len">Edit</button>
+  <label class="editsetting" data-tip="EP-40 project slot to edit (like switching projects on the device).">Project <select id="slot"></select></label>
+  <label class="editsetting" data-tip="Project tempo. The same value as the {bpm} knob on the device. It is sent with the next Sync.">BPM <input id="bpm" type="number" min="40" max="240" size="3"></label>
   <span class="sep"></span>
   <button id="pvbtn" class="hot" data-tip="PLAY the current pattern as a loop inside the app (the EP-40 is not involved). Edits and AI proposals are audible before Sync. Press again to stop. Shortcut: Space. Samples are read from the device once and kept on this computer.">PLAY</button>
-  <select id="pvmode" data-tip="What PLAY plays: only the pattern you are editing, or every group together (each group plays the pattern selected in it)."><option value="group">this group</option><option value="all">all groups</option></select>
-  <button id="undo" data-tip="Undo the last edit. Ctrl+Z.">Undo</button><button id="redo" data-tip="Redo. Ctrl+Shift+Z or Ctrl+Y.">Redo</button>
-  <label data-tip="Grid resolution. 1/16 = 16 steps per bar, 1/8 = 8 steps per bar. Notes placed off-grid by the device show a ~ mark.">Grid <select id="grid"><option value="24">1/16</option><option value="48">1/8</option></select></label>
-  <label data-tip="Pattern length in bars (the device supports 1, 2 or 4 here).">Length <select id="len"><option value="1">1 bar</option><option value="2">2 bars</option><option value="4">4 bars</option></select></label>
+  <select class="editsetting" id="pvmode" aria-label="Playback scope" data-tip="What PLAY plays: only the pattern you are editing, or every group together (each group plays the pattern selected in it)."><option value="group">this group</option><option value="all">all groups</option></select>
+  <button class="editsetting" id="undo" data-tip="Undo the last edit. Ctrl+Z.">Undo</button><button class="editsetting" id="redo" data-tip="Redo. Ctrl+Shift+Z or Ctrl+Y.">Redo</button>
+  <label class="editsetting" data-tip="Grid resolution. 1/16 = 16 steps per bar, 1/8 = 8 steps per bar. Notes placed off-grid by the device show a ~ mark.">Grid <select id="grid"><option value="24">1/16</option><option value="48">1/8</option></select></label>
+  <label class="editsetting" data-tip="Pattern length in bars (the device supports 1, 2 or 4 here).">Length <select id="len"><option value="1">1 bar</option><option value="2">2 bars</option><option value="4">4 bars</option></select></label>
   <span class="grow"></span>
   <span id="sync" class="badge" hidden></span>
   <span id="bg" class="badge" hidden data-tip="Background job: reading the library and saving all samples of the EP-40 on this computer. You can keep working; Sync and PLAY wait for at most one sample."></span>
-  <span id="devwrap2"><span id="dev" class="badge" data-tip="Connection to the EP-40 over USB ({usb} port). Chrome or Edge only; close other apps that use the EP-40 MIDI ports.">EP-40 …</span><button id="devbtn" data-tip="EP-40 menu: connect, reload, sample library, writing, hints, guide.">▾</button>
+  <span id="devwrap2"><span id="dev" class="badge" data-tip="Connection to the EP-40 over USB ({usb} port). Close other apps that use the EP-40 MIDI ports.">EP-40 …</span><button id="devbtn" aria-expanded="false" aria-controls="devmenu" data-tip="EP-40 menu: connect, reload, sample library, writing, hints, guide."><span class="mobile-label">EP-40 </span><span class="chevron" aria-hidden="true"></span></button>
     <div id="devmenu" hidden>
       <button id="connect" hidden data-tip="Connect the EP-40 via USB-C ({usb}) and allow MIDI + SysEx in the browser prompt.">Connect EP-40</button>
       <button id="disconnect" hidden data-tip="Detach from the EP-40. Your project stays open and editable; press Connect EP-40 to come back.">Disconnect from EP-40</button>
@@ -51,7 +53,7 @@
 </header>
 <div id="steps"></div>
 <main>
-  <aside id="side"><nav id="groups"></nav><div id="insp"></div></aside>
+  <aside id="side"><nav id="groups"></nav><button id="note-toggle" aria-expanded="false" aria-controls="insp" hidden>Edit selected notes</button><div id="insp"></div></aside>
   <section>
     <div id="pats" class="row"></div>
     <div id="gridwrap"><div id="grid-el"></div></div>

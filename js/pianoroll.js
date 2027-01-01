@@ -13,16 +13,20 @@ export function createPianoRoll(o) {
       <button class="prback" data-tip="Back to the step grid (Esc)">← Grid</button>
       <span class="prname"></span>
       <span class="prtools">
-        <button data-tool="select" data-tip="Select tool (V): drag on empty space to select several notes, drag notes to move them, drag the right edge to change length. Ctrl+drag = copy. Double-click empty space adds a note.">↖ Select</button>
-        <button data-tool="draw" data-tip="Draw tool (B): click on empty space to add a note, drag it to place it.">✎ Draw</button>
-        <button data-tool="erase" data-tip="Erase tool (E): click a note, or drag across several notes, to delete them.">⌫ Erase</button>
-        <button data-tool="cut" data-tip="Cut tool (C): click on a note to split it in two at that point.">✂ Cut</button>
+        <button data-tool="select" data-tip="Select tool (V): drag on empty space to select several notes, drag notes to move them, drag the right edge to change length. Ctrl+drag = copy. Double-click empty space adds a note.">Select</button>
+        <button data-tool="draw" data-tip="Draw tool (B): click on empty space to add a note, drag it to place it.">Draw</button>
+        <button data-tool="erase" data-tip="Erase tool (E): click a note, or drag across several notes, to delete them.">Erase</button>
+        <button data-tool="cut" data-tip="Cut tool (C): click on a note to split it in two at that point.">Cut</button>
+        <button class="prpan" aria-pressed="false">Scroll</button>
       </span>
+      <button class="prsettings" aria-expanded="false" aria-controls="pr-options">Options</button>
+      <div id="pr-options" class="pr-options">
       <button class="prsmp" data-tip="Choose another sample for this pad">Sample…</button>
       <span class="grow"></span>
       <label class="prpitch" data-tip="Play notes at their pitch in the preview (note 60 = C4 = original sample pitch). Off = every note at the original pitch."><input type="checkbox" class="prpon"> Hear pitch</label>
       <label>Snap <select class="prsnap"><option value="96">1/4</option><option value="48">1/8</option><option value="24" selected>1/16</option><option value="12">1/32</option><option value="1">free</option></select></label>
       <span class="prz"><button class="prZm" data-tip="Zoom out (Ctrl + mouse wheel)">−</button><button class="prZp" data-tip="Zoom in">+</button></span>
+      </div>
     </div>
     <div class="prscroll"><div class="prinner">
       <canvas class="prkeys"></canvas><canvas class="prroll"></canvas>
@@ -39,7 +43,7 @@ export function createPianoRoll(o) {
     cut: "<b>Cut</b>: click on a note to split it in two at that point (snaps to the grid)",
   };
   let tool = "draw", padId = null, zoom = 1, lo = 36, hi = 84, work = null, st = null, lastDur = null, ppt = 1, W = 0, H = 0, centered = false, lastAud = -1, cursor = null;
-  const dpr = () => window.devicePixelRatio || 1;
+  const dpr = (w, h) => Math.min(window.devicePixelRatio || 1, 4096 / Math.max(w, h));
   const snap = () => Math.max(1, +snapSel.value || 24);
   const maxTick = () => o.getPat().bars * o.BAR;
   const evs = () => work || o.getPat().events;
@@ -54,12 +58,26 @@ export function createPianoRoll(o) {
     const bars = o.getPat().bars, base = Math.max(0.1, (scroll.clientWidth - KEYW - 14) / (bars * o.BAR));
     ppt = base * zoom; W = Math.round(bars * o.BAR * ppt); H = (hi - lo + 1) * ROWH;
     inner.style.gridTemplateColumns = `${KEYW}px ${W}px`; inner.style.gridTemplateRows = `${H}px ${VELH}px`;
-    const size = (c, w, h) => { const d = dpr(); c.width = Math.round(w * d); c.height = Math.round(h * d); c.style.width = w + "px"; c.style.height = h + "px"; const x = c.getContext("2d"); x.setTransform(d, 0, 0, d, 0, 0); return x; };
+    const size = (c, w, h) => { const d = dpr(w, h); c.width = Math.round(w * d); c.height = Math.round(h * d); c.style.width = w + "px"; c.style.height = h + "px"; const x = c.getContext("2d"); x.setTransform(d, 0, 0, d, 0, 0); return x; };
     return { kx: size(keysC, KEYW, H), rx: size(rollC, W, H), vx: size(velC, W, VELH) };
   }
 
+  let pointer = null;
+  const pan = $q(".prpan");
+  const settings = $q(".prsettings");
+  const showSettings = open => {
+    settings.setAttribute("aria-expanded", String(open));
+    el.classList.toggle("pr-options-open", open);
+  };
+  settings.onclick = () => showSettings(settings.getAttribute("aria-expanded") !== "true");
+  const setPan = enabled => {
+    pan.setAttribute("aria-pressed", String(enabled));
+    scroll.classList.toggle("pan", enabled);
+  };
+  pan.onclick = () => setPan(pan.getAttribute("aria-pressed") !== "true");
   function setTool(t) {
-    tool = t; el.querySelectorAll(".prtools button").forEach(b => b.classList.toggle("on", b.dataset.tool === t));
+    setPan(false);
+    tool = t; el.querySelectorAll(".prtools button[data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === t));
     rollC.style.cursor = { select: "default", draw: "crosshair", erase: "cell", cut: "col-resize" }[t]; $q(".prhint").innerHTML = HINTS[t] + " · click a key on the left to hear it · velocity: drag a bar in the bottom lane";
   }
   function draw() {
@@ -120,8 +138,14 @@ export function createPianoRoll(o) {
     Promise.resolve(o.send(out)).catch(e => o.status(e.message, true)).finally(() => { work = null; draw(); });
   }
 
-  rollC.addEventListener("mousedown", ev => {
-    if (ev.button !== 0) return;
+  const start = ev => {
+    if (ev.button !== 0 || !ev.isPrimary || pointer !== null || scroll.classList.contains("pan")) return false;
+    pointer = ev.pointerId;
+    ev.currentTarget.setPointerCapture(pointer);
+    return true;
+  };
+  rollC.addEventListener("pointerdown", ev => {
+    if (!start(ev)) return;
     const { x, y } = pos(rollC, ev), hitE = hit(x, y), pd = o.getPad(padId) || {};
     if (tool === "erase") { work = cloneAll(); st = { mode: "erase", items: [], moved: false, created: false }; eraseAt(x, y); ev.preventDefault(); return; }
     if (tool === "cut") { if (hitE) cutAt(hitE, x); return; }
@@ -143,8 +167,8 @@ export function createPianoRoll(o) {
     }
     o.onSelect(); draw(); ev.preventDefault();
   });
-  document.addEventListener("mousemove", ev => {
-    if (!st) return;
+  document.addEventListener("pointermove", ev => {
+    if (!st || ev.pointerId !== pointer) return;
     const sp = snap(), mt = maxTick();
     if (st.mode === "erase") { const { x, y } = pos(rollC, ev); eraseAt(x, y); return; }
     if (st.mode === "marquee") {
@@ -163,7 +187,18 @@ export function createPianoRoll(o) {
     if (st.mode === "move") aud(nt(st.items[0].ref), st.items[0].ref.vel);
     draw();
   });
-  document.addEventListener("mouseup", () => { if (st) commit(); });
+  document.addEventListener("pointerup", ev => {
+    if (ev.pointerId !== pointer) return;
+    pointer = null;
+    if (st) commit();
+  });
+  document.addEventListener("pointercancel", ev => {
+    if (ev.pointerId !== pointer) return;
+    pointer = null;
+    st = work = null;
+    o.onSelect();
+    draw();
+  });
   rollC.addEventListener("mousemove", ev => { const { x } = pos(rollC, ev); cursor = clamp(Math.floor(x / ppt / snap()) * snap(), 0, maxTick() - 1); });
   rollC.addEventListener("dblclick", ev => {
     if (tool !== "select") return; const { x, y } = pos(rollC, ev); if (hit(x, y) || (o.getPad(padId) || {}).empty) return;
@@ -177,8 +212,8 @@ export function createPianoRoll(o) {
     const k = o.key(h), del = o.sel.has(k) ? new Set(o.sel) : new Set([k]);
     o.sel.clear(); Promise.resolve(o.send(o.getPat().events.filter(e => !del.has(o.key(e))))).catch(e => o.status(e.message, true));
   });
-  velC.addEventListener("mousedown", ev => {
-    if (ev.button !== 0) return; const { x } = pos(velC, ev); let best = null, bd = 9;
+  velC.addEventListener("pointerdown", ev => {
+    if (!start(ev)) return; const { x } = pos(velC, ev); let best = null, bd = ev.pointerType === "mouse" ? 9 : 18;
     for (const e of mine()) { const d = Math.abs(e.tick * ppt - x); if (d < bd) { bd = d; best = e; } }
     if (!best) return; const k = o.key(best);
     if (!o.sel.has(k)) { o.sel.clear(); o.sel.add(k); }
@@ -186,12 +221,12 @@ export function createPianoRoll(o) {
     st = { mode: "vel", items, moved: false, created: false }; o.onSelect(); ev.preventDefault();
     const { y } = pos(velC, ev); const v = clamp(Math.round((VELH - 5 - y) / (VELH - 10) * 127), 1, 127); items.forEach(i => { i.ref.vel = v; }); st.moved = true; draw();
   });
-  keysC.addEventListener("mousedown", ev => { const { y } = pos(keysC, ev); const n = clamp(hi - Math.floor(y / ROWH), 0, 127); lastAud = -1; o.audition(padId, 100, n - 60); });
+  keysC.addEventListener("click", ev => { const { y } = pos(keysC, ev); const n = clamp(hi - Math.floor(y / ROWH), 0, 127); lastAud = -1; o.audition(padId, 100, n - 60); });
   scroll.addEventListener("wheel", ev => { if (!ev.ctrlKey) return; ev.preventDefault(); zoom = clamp(zoom * (ev.deltaY < 0 ? 1.2 : 1 / 1.2), 1, 12); draw(); }, { passive: false });
   $q(".prZp").onclick = () => { zoom = clamp(zoom * 1.4, 1, 12); draw(); }; $q(".prZm").onclick = () => { zoom = clamp(zoom / 1.4, 1, 12); draw(); };
   $q(".prback").onclick = () => api.close(); $q(".prsmp").onclick = () => o.pickSample(padId);
   snapSel.onchange = draw;
-  el.querySelectorAll(".prtools button").forEach(b => { b.onclick = () => setTool(b.dataset.tool); }); setTool("draw");
+  el.querySelectorAll(".prtools button[data-tool]").forEach(b => { b.onclick = () => setTool(b.dataset.tool); }); setTool("draw");
   const pon = $q(".prpon"); pon.checked = !!o.getPitchOn(); pon.onchange = () => { o.setPitchOn(pon.checked); draw(); };
   document.addEventListener("keydown", ev => {
     if (padId === null || document.querySelector("dialog[open]") || /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)) return;
@@ -203,7 +238,7 @@ export function createPianoRoll(o) {
 
   const api = {
     isOpen: () => padId !== null, pad: () => padId,
-    open(id) { padId = id; zoom = 1; centered = false; work = null; st = null; snapSel.value = String([96, 48, 24, 12, 1].includes(o.snapDefault()) ? o.snapDefault() : 24); el.hidden = false; draw(); },
+    open(id) { showSettings(false); padId = id; zoom = 1; centered = false; work = null; st = null; snapSel.value = String([96, 48, 24, 12, 1].includes(o.snapDefault()) ? o.snapDefault() : 24); el.hidden = false; draw(); },
     close() { padId = null; work = null; st = null; el.hidden = true; ph.style.display = "none"; o.onClose(); },
     draw, cursor: () => cursor,
     setPlayhead(tick) { if (padId === null) return; if (tick === null) { ph.style.display = "none"; return; } ph.style.display = "block"; ph.style.left = (KEYW + tick * ppt) + "px"; },
