@@ -20,7 +20,7 @@ const G = () => +$("grid").value;
 const PR = createPianoRoll({
   el: $("pr"), BAR, key, sel, getPat: () => pat(), baseNote: pd => baseNote(pd), getPad: id => grp().pads.find(x => x.id === id),
   snapDefault: () => G(), send: events => send(events), status: (m, e) => status(m, e), pickSample: id => { pad = id; openPicker(); },
-  audition: (id, vel, semis) => { const sl = padSlot(id); if (!sl) return; PV.init(); (PV.has(sl) ? Promise.resolve() : loadSlots([sl])).then(() => PV.play(sl, vel, 0, null, semis - ((padInfoOf(id).root ?? 60) - 60), padInfoOf(id))).catch(() => {}); },
+  audition: (id, vel, semis) => { const sl = padSlot(id); if (!sl) return; PV.init(); (PV.has(sl) ? Promise.resolve() : loadSlots([sl])).then(() => PV.play(sl, vel, 0, null, semis - ((padInfoOf(id).root ?? 60) - 60), { ...padInfoOf(id), pitched: padInfoOf(id).pitched || semis !== 0 })).catch(() => {}); },
   getPitchOn: () => localStorage.getItem("pbwoy.pitch") !== "0", setPitchOn: v => { localStorage.setItem("pbwoy.pitch", v ? "1" : "0"); PV.pitchOn = v; },
   onSelect: () => drawProps(), onClose: () => { $("gridwrap").hidden = false; render(); },
 });
@@ -155,7 +155,7 @@ function drawProps() {
   $("vel").oninput = () => { $("velnum").value = $("vel").value; }; $("vel").onchange = () => setVel(+$("vel").value); $("velnum").onchange = () => setVel(+$("velnum").value);
   $("dur").onchange = () => upd(e => (e.dur = Math.max(1, Math.round((+$("dur").value || 0.5) * 24)), e));
   if ($("nl")) { $("nl").onclick = () => nudge(-1); $("nr").onclick = () => nudge(1); }
-  $("lis").onclick = () => { const sl = padSlot(e0.pad); if (!sl) return; PV.init(); (PV.has(sl) ? Promise.resolve() : loadSlots([sl])).then(() => PV.play(sl, e0.vel, 0, null, n0 - (padInfoOf(e0.pad).root ?? 60), padInfoOf(e0.pad))).catch(x => status(x.message, true)); };
+  $("lis").onclick = () => { const sl = padSlot(e0.pad); if (!sl) return; PV.init(); (PV.has(sl) ? Promise.resolve() : loadSlots([sl])).then(() => PV.play(sl, e0.vel, 0, null, n0 - (padInfoOf(e0.pad).root ?? 60), { ...padInfoOf(e0.pad), pitched: padInfoOf(e0.pad).pitched || n0 !== 60 })).catch(x => status(x.message, true)); };
   $("cp").onclick = copy; $("ps").onclick = paste; $("dl").onclick = del;
 }
 function nudge(d) { const mx = pat().bars * BAR - 1, nk = []; const evs = pat().events.map(e => { if (!sel.has(key(e))) return e; const n = { ...e, tick: Math.max(0, Math.min(mx, e.tick + d)) }; nk.push(key(n)); return n; }); sel.clear(); nk.forEach(k => sel.add(k)); wrap(() => send(evs))(); }
@@ -580,12 +580,12 @@ window.addEventListener("beforeunload", e => { if (S && S.dirty && S.project.sou
 
 
 // ---- mirror: the computer shows what the EP-40 has (library + audio of every sample) ----
-const bgOn = () => localStorage.getItem("pbwoy.bg") !== "0";
+const bgOn = () => localStorage.getItem("pbwoy.bg2") === "1";   // off by default: no long audio download from the device
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let bgRun = false;
 function setBg(t) { const el = $("bg"); el.hidden = !t; el.textContent = t || ""; }
 async function startBackground(force) {
-  if (bgRun || (!force && !bgOn())) return; bgRun = true;
+  if (bgRun) return; bgRun = true;
   const live = () => DEV && ["connected", "read-only"].includes(DEV.state);
   try {
     setBg("Checking samples on the EP-40…");
@@ -594,6 +594,7 @@ async function startBackground(force) {
     for (;;) { await sleep(800); r = await api("GET", "/api/samples"); LIBN = r.count; setBg(r.progress.running ? `Reading new samples ${r.progress.done}/${r.progress.total}` : "Checking samples…"); if (!r.progress.running) break; }
     if (r.progress.error) { status("Library: " + r.progress.error, true); return; }
     await dropSlots([...(r.progress.changed || []), ...(r.progress.removed || [])]);   // changed/removed on the device: forget the old audio
+    if (!bgOn()) { await refreshState(); return; }   // names only; audio is read from the EP-40 only when you press a play button (or if you switch on background saving)
     const slots = (await api("GET", "/api/samples?all=1")).items.map(s => s.slot), have = new Set(await cachedSlots()), todo = slots.filter(s => !have.has(s));
     let n = slots.length - todo.length;
     for (const s of todo) {
@@ -606,7 +607,7 @@ async function startBackground(force) {
   finally { bgRun = false; setBg(""); if (!$("smp").open) return; loadSamples(); }
 }
 $("autobg").checked = bgOn();
-$("autobg").onchange = () => { localStorage.setItem("pbwoy.bg", $("autobg").checked ? "1" : "0"); if ($("autobg").checked && DEV && DEV.state !== "disconnected") startBackground(); };
+$("autobg").onchange = () => { localStorage.setItem("pbwoy.bg2", $("autobg").checked ? "1" : "0"); if ($("autobg").checked && DEV && DEV.state !== "disconnected") startBackground(); };
 
 // ---- play button label + scope ----
 function setPvLabel(on) {
@@ -638,18 +639,6 @@ function autoConnectLoop() {
   setInterval(() => { if (autoOn() && !autoBlock && !connecting && DEV && DEV.state === "disconnected") tryConnect(false); }, 4000);
 }
 // ---- follow the device: changes you make on the EP-40 appear here (only while there are no unsent edits) ----
-const followOn = () => localStorage.getItem("pbwoy.follow") !== "0";
-$("autorefresh").checked = followOn(); $("autorefresh").onchange = () => localStorage.setItem("pbwoy.follow", $("autorefresh").checked ? "1" : "0");
-let following = false;
-async function followDevice() {
-  if (following || !followOn() || document.hidden || !DEV || !["connected", "read-only"].includes(DEV.state) || connecting) return;
-  following = true;
-  try { const r = await api("POST", "/api/device/refresh"); if (r.changed) { sel.clear(); await refreshState(); status("Updated from the EP-40: you changed this project on the device."); } }
-  catch {} finally { following = false; }
-}
-setInterval(followDevice, 12000);
-window.addEventListener("focus", () => setTimeout(followDevice, 400));
-document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(followDevice, 400); });
 $("autoconnect").checked = autoOn();
 $("autoconnect").onchange = () => { localStorage.setItem("pbwoy.autoconnect", $("autoconnect").checked ? "1" : "0"); if ($("autoconnect").checked && DEV && DEV.state === "disconnected") { autoBlock = ""; tryConnect(false); } };
 

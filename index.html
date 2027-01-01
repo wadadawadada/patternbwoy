@@ -38,8 +38,7 @@
       <button id="libbtn" data-tip="Read the sample names from the EP-40, pick samples, save them on this computer.">Sample library…</button>
       <button id="wtest" hidden data-tip="Allow writing to the EP-40. A backup of the slot is kept in the browser before every write and the result is read back to verify.">Enable writing…</button>
       <label data-tip="Connect to the EP-40 automatically when the page opens or the device is plugged in. Only one PatternBwoy tab can use the device at a time."><input type="checkbox" id="autoconnect"> connect automatically</label>
-      <label data-tip="After connecting, read the library names and save all samples on this computer in the background (once; it continues where it stopped)."><input type="checkbox" id="autobg"> save samples in background</label>
-      <label data-tip="Every few seconds (and when you come back to this tab) check whether you changed the project on the EP-40 - recorded notes, tempo, pads - and show it here. Only when you have no unsent edits in the app."><input type="checkbox" id="autorefresh"> follow changes made on the device</label>
+      <label data-tip="Off by default. On: after connecting, download the audio of ALL samples from the EP-40 in the background (minutes of file traffic; the EP-40 may feel unresponsive meanwhile)."><input type="checkbox" id="autobg"> save samples in background</label>
       <label data-tip="Send edits to the EP-40 about a second after you stop editing (not recommended while you compose)."><input type="checkbox" id="autosync"> auto-sync</label>
       <label data-tip="PatternBwoy always keeps the last 8 backups of the slot inside the browser. Tick this to also save a .tar file into Downloads before every sync."><input type="checkbox" id="dlbk"> also download a backup file at each sync</label>
       <button id="bkbtn" data-tip="Save the most recent pre-sync backup of the project as a .tar file.">Download last backup</button>

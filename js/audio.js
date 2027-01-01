@@ -68,7 +68,7 @@ export class Preview {
         const at = k * loop + e.tick; if (at < a || at >= b) continue;
         const info = L.padInfo(e.pad); if (!info) continue;
         if (!this.buffers.has(info.slot)) { o.onMissing && o.onMissing(info.slot); continue; }
-        this.play(info.slot, e.vel, this.baseTime + (at - this.baseTick) / this.rate, e.dur / this.rate, (e.note ?? 60) - (info.root ?? 60), info);
+        this.play(info.slot, e.vel, this.baseTime + (at - this.baseTick) / this.rate, e.dur / this.rate, (e.note ?? 60) - (info.root ?? 60), (e.note ?? 60) !== 60 && !info.pitched ? { ...info, pitched: true } : info);   // a note other than 60 on a sample pad only comes from KEYS recording: it is pitched on any pad
       }
     }
     this.sched = b;

@@ -30,8 +30,7 @@ The EP-40 Riddim is great to play, but arranging patterns with 12 pads and a han
 PatternBwoy lets you do the creative part **on the computer** — draw notes, listen to them, ask an AI for a groove — and then
 **sync** the result to the device. Press **PLAY** on the EP-40 and it just works.
 
-It also works in the other direction: it mirrors the project (and the sample library) you have on the device, and follows
-changes you make on the EP-40 itself.
+The computer talks to the EP-40 only when you ask it to: once when you connect (it reads the project and the sample names), then only when you press **Sync** or **Reload project from EP-40**. Nothing runs in the background, so the device stays responsive.
 
 > **Try it without a device.** Open the app and a small demo project with built-in sounds loads automatically:
 > press <kbd>Space</kbd>, click some cells, open the piano roll. Connect an EP-40 whenever you are ready.
@@ -59,8 +58,7 @@ Errors in the answer are explained in a way you can paste back to the AI.
 <img src="docs/screenshots/ai-dialog.png" alt="AI dialog in three steps" width="900">
 
 ### Your library, mirrored
-On connect, PatternBwoy reads the names of all samples on the device and keeps their audio cached in the browser
-(IndexedDB), so you can browse, audition and assign them offline. Only new or changed samples are downloaded after that.
+On connect, PatternBwoy reads the names of all samples on the device. The audio of a sample is read the first time you play it and cached in the browser (IndexedDB). If you want everything available offline, switch on **save samples in background** in the EP-40 menu (off by default: it is minutes of file traffic).
 The picker has the EP-40's own category tabs (Kicks, Snares, Cymbals, Perc, Bass, Leads, Skanks, Vox & FX, Loops, User) plus a search box, and a link to the [EP Sample Tool](https://teenage.engineering/apps/ep-sample-tool) for making your own sounds. The EP-40 menu has **Disconnect from EP-40**: your project stays open and editable offline.
 
 <img src="docs/screenshots/sample-picker.png" alt="Sample picker" width="620">
